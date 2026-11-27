@@ -101,7 +101,60 @@ static func traduire(inst: Dictionary, index_v1: Dictionary) -> Dictionary:
 			if str(x["id"]) == b:
 				info = x
 		lieux[b] = {"orvane": index["orvane"], "monde": {"id": monde["id"]}, "cycle": cycle, "biome": info, "taxons": ts}
-	return {"index": index, "lieux": lieux, "carte": carte(inst, biome_zone), "zones": biome_zone, "instantane": inst}
+	return {"index": index, "lieux": lieux, "carte": carte(inst, biome_zone), "zones": biome_zone, "instantane": inst, "herbiers": herbiers(inst, biome_zone)}
+
+
+# (le contrat 1.2, le lot H d'Orvane V2 : l'herbier) les plantes de chaque biome de Lisière, d'après celles des zones qui y deviennent ce
+# biome : leur place, pesée comme Orvane V2 pèse la production d'un port (flore.js, REGLES.poids), devient leur part du biome ; leur
+# forme est celle de la v1 dont elles descendent, que Lisière sait dessiner (scripts/flore.gd) ; leur stade, celui de leur plus grande
+# zone. Un monde sans herbier (1.0, 1.1) n'en donne pas : le jeu prend alors les plantes de sa copie de la v1.
+const POIDS_PORT := {"arbre": 1.0, "buisson": 0.6, "herbe": 0.5, "roseau": 0.6, "lichen": 0.1, "succulente": 0.25, "champignon": 0.1}
+static func herbiers(inst: Dictionary, biome_zone: Array) -> Dictionary:
+	var H = inst.get("herbier")
+	if typeof(H) != TYPE_DICTIONARY:
+		return {}
+	var lignees := {}
+	for lg in H.get("lignees", []):
+		lignees[int(lg.get("id", 0))] = lg
+	var par_biome := {}   # biome -> lignée -> { poids, place la plus grande, stade }
+	var zones: Array = H.get("zones", [])
+	for i in mini(zones.size(), biome_zone.size()):
+		var b: String = biome_zone[i]
+		var d: Dictionary = par_biome.get(b, {})
+		for q in zones[i]:
+			var id := int(q.get("lignee", 0))
+			var lg: Dictionary = lignees.get(id, {})
+			if lg.is_empty():
+				continue
+			var w := float(POIDS_PORT.get(str(lg.get("port", "herbe")), 0.5)) * float(q.get("place", 0.0))
+			var e: Dictionary = d.get(id, {"poids": 0.0, "max": -1.0, "stade": "feuilles"})
+			e["poids"] = float(e["poids"]) + w
+			if float(q.get("place", 0.0)) > float(e["max"]):
+				e["max"] = float(q.get("place", 0.0))
+				e["stade"] = str(q.get("stade", "feuilles"))
+			d[id] = e
+		par_biome[b] = d
+	var out := {}
+	for b in par_biome:
+		var d: Dictionary = par_biome[b]
+		var total := 0.0
+		for id in d:
+			total += float(d[id]["poids"])
+		if total <= 0.0:
+			continue
+		var plantes := {}
+		for id in d:
+			var lg: Dictionary = lignees[id]
+			var part := float(d[id]["poids"]) / total
+			if part < 0.0005:
+				continue
+			var stade: String = d[id]["stade"]
+			plantes["v2-plante-%d" % id] = {"nom": str(lg.get("nom", "")), "forme": str(lg.get("forme", lg.get("port", "herbe"))), "port": str(lg.get("port", "herbe")),
+				"hauteur_m": float(lg.get("hauteur_m", 1.0)), "part": snappedf(part, 0.0001), "stade": stade,
+				"feuillage": snappedf(1.0 - float(lg.get("caduc", 0.0)), 0.01) if stade == "dormance" else 1.0, "caracteres": lg.get("caracteres", []),
+				"v2": {"lignee": id, "defense": float(lg.get("defense", 0.0))}}
+		out[b] = {"plantes": plantes}
+	return out
 
 
 # (le continent du contrat 1.1, le lot G d'Orvane V2 : une carte qui a sa mer)

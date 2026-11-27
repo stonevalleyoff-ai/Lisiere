@@ -2192,6 +2192,20 @@ func _le_continent_v2() -> void:
 	verif(terres >= 2 and hautes >= 1, "la mer sépare %d terres (le continent et ses îles) ; le relief suit l'altitude des zones (%d régions hautes : les chaînes)" % [terres, hautes])
 	var F: Dictionary = jeu.faune
 	verif(not F["proies_jour"].is_empty(), "la faune du départ (%s) : %d proies le jour, %d chasseurs la nuit" % [jeu.biome, F["proies_jour"].size(), F["chasseurs_nuit"].size()])
+	# (le contrat 1.2, le lot H) la flore vient de l'herbier d'Orvane V2 : les plantes du départ sont des lignées V2, de formes que Lisière
+	# sait dessiner ; pas d'arbre sur la banquise
+	if typeof(inst.get("herbier")) == TYPE_DICTIONARY:
+		var Flore = load("res://scripts/flore.gd")
+		var pl: Array = Orvane.plantes(jeu.biome)
+		var v2_ := pl.filter(func(e): return str(e["id"]).begins_with("v2-plante-"))
+		var connues := pl.filter(func(e): return Flore.FORMES.has(str(e.get("forme", ""))))
+		var banquise: Dictionary = m["herbiers"].get("banquise", {})
+		var arbres_banquise := 0
+		for id in banquise.get("plantes", {}):
+			if str(banquise["plantes"][id].get("port", "")) == "arbre":
+				arbres_banquise += 1
+		verif(pl.size() >= 3 and v2_.size() == pl.size() and connues.size() == pl.size() and arbres_banquise == 0,
+			"la flore vient de l'herbier d'Orvane V2 : %d plantes au départ (%s), toutes de formes que Lisière dessine ; %d biomes ont leurs plantes ; pas d'arbre sur la banquise" % [pl.size(), ", ".join(PackedStringArray(pl.slice(0, 4).map(func(e): return str(e["forme"])))), m["herbiers"].size()])
 	var gardee: Dictionary = JSON.parse_string(JSON.stringify(load("res://scripts/partie_gardee.gd").photo(jeu)))
 	verif(bool(gardee.get("monde_v2", false)) and str(gardee.get("monde_v2_chemin", "")) == chemin and str(gardee.get("nom", "")) == "Le continent de la graine 1",
 		"la partie gardée sait sur quel monde V2 elle est (« %s »)" % str(gardee.get("nom", "")))

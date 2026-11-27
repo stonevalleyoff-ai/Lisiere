@@ -179,14 +179,22 @@ func charger_lieu(id: String) -> Dictionary:
 	var garde := local("silhouettes/%s.json" % id)
 	var herbier := local("herbier/%s.json" % id)
 	if v2_actif:
-		# (le monde V2 : ses lignées, traduites ; les plantes et le temps du biome, ceux de la copie de la v1)
+		# (le monde V2 : ses lignées, traduites ; ses plantes, celles de son herbier (le contrat 1.2), sinon celles de la copie de la v1 ;
+		# le temps du biome, celui de la copie de la v1)
 		var m = v2["lieux"].get(id)
 		if typeof(m) != TYPE_DICTIONARY:
 			return {}
 		var inst_v2: Dictionary = Orvane.assembler(v2["index"], {id: m})
 		Orvane.instantane = inst_v2
 		Orvane.ajouter_planche(id, {})
-		Orvane.ajouter_herbier(id, herbier)
+		var h_v2 = v2.get("herbiers", {}).get(id)
+		if typeof(h_v2) == TYPE_DICTIONARY and not h_v2.get("plantes", {}).is_empty():
+			var h: Dictionary = h_v2.duplicate(true)
+			if herbier.has("meteo"):
+				h["meteo"] = herbier["meteo"]
+			Orvane.ajouter_herbier(id, h)
+		else:
+			Orvane.ajouter_herbier(id, herbier)
 		return inst_v2
 	if en_ligne:
 		var inst: Dictionary = await Orvane.lire_lieux([id])

@@ -193,7 +193,8 @@ Ce que la V2 ne dit pas prend une valeur moyenne, la même pour toutes, et rien 
 - À la graine 1, cela donne : Sofamo, un petit brouteur tacheté de 44 g ; Testes, un hexapode de 41 g (une troisième paire de membres, le résultat du lot E) ; Luqui, un casseur de noix de 7 kg ; Rovelna, un chasseur de nuit de 10 kg.
 
 **Ce que le traducteur choisit**, là où la V2 ne dit rien :
-- **Les plantes, le sol et le temps** de chaque biome sont ceux de la copie de la v1. La V2 ne publie ni herbier ni météo au format du kit.
+- **Les plantes** : depuis le contrat 1.2 (le lot H de la V2), un monde V2 publie son **herbier**, des lignées de plantes qui évoluent. Le traducteur (`herbiers`) en fait l'herbier de chaque biome de Lisière : les plantes des zones qui deviennent ce biome ; leur place, pesée par leur port, devient leur part ; leur forme est celle de la v1 dont elles descendent, que `scripts/flore.gd` sait dessiner ; leur stade est celui de leur plus grande zone. Un monde sans herbier (1.0, 1.1) garde les plantes de la copie de la v1.
+- **Le sol et le temps** de chaque biome sont ceux de la copie de la v1. La V2 ne publie pas de météo au format du kit.
 - **La plus petite bête montrée** pèse 30 g dans ce monde, contre 200 g dans celui d'Orvane v1 (`OrvaneV2.MASSE_MIN`). Sans cela, les rampeurs de la V2, des milliards de bêtes de 40 g, n'y seraient pas.
 - **Le reste du plan de la bête** a des valeurs moyennes, les mêmes pour toutes :
   - le cou, la tête, le museau (plus long chez un chasseur) ;
