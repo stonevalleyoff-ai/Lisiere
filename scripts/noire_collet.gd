@@ -905,7 +905,7 @@ func _la_page(delta: float) -> void:
 func page() -> Dictionary:
 	var nuits := int(jeu.nuits)
 	var cap := _cap_dit(sortie - depart_de)
-	var lieu := "Le monde d'Orvane" if jeu.ouvert else str(jeu.biome_info.get("nom", jeu.biome))
+	var lieu: String = jeu.donnees.nom_monde() if jeu.ouvert else str(jeu.biome_info.get("nom", jeu.biome))
 	return {
 		"titre": "Elle est partie.",
 		"lieu": "%s, en %s — la nuit %d" % [lieu, str(jeu.saison), maxi(1, jour_du_depart)],

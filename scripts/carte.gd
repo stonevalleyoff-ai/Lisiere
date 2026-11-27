@@ -66,10 +66,13 @@ var _creux := {}              # le creux aux nœuds de sa grille déjà demandé
 
 # lit la carte ; biomes : ceux de l'index du monde (leur milieu dit ce qui est de l'eau, leur nom se dit en entrant). null si
 # elle manque
-static func lire(biomes: Array):
-	if not FileAccess.file_exists(FICHIER):
-		return null
-	var d = JSON.parse_string(FileAccess.get_file_as_string(FICHIER))
+# donnee : une carte déjà faite (le monde d'Orvane V2 : scripts/orvane_v2.gd), à la place de donnees/carte.json
+static func lire(biomes: Array, donnee = null):
+	var d = donnee
+	if typeof(d) != TYPE_DICTIONARY:
+		if not FileAccess.file_exists(FICHIER):
+			return null
+		d = JSON.parse_string(FileAccess.get_file_as_string(FICHIER))
 	if typeof(d) != TYPE_DICTIONARY or typeof(d.get("parcelles")) != TYPE_ARRAY or d["parcelles"].is_empty():
 		return null
 	var c = new()
@@ -93,6 +96,9 @@ static func lire(biomes: Array):
 		if not reg["eau"] and not reg["riviere"] and str(milieux.get(type, "terrestre")) == "terrestre":
 			# (un canyon est bas, pour Orvane ; mais c'est un pays de parois)
 			reg["haut"] = 0.6 if type == "canyon" else smoothstep(0.5, 0.95, float(altitudes.get(type, 0.3)))
+			# (une parcelle qui dit sa hauteur : le monde V2 la tire de l'altitude de sa zone)
+			if p.has("haut"):
+				reg["haut"] = float(p["haut"])
 	for k in d["parcelles"].size():
 		var p: Dictionary = d["parcelles"][k]
 		for v in p.get("voisines", []):

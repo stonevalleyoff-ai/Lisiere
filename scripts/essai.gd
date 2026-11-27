@@ -102,6 +102,8 @@ func _lancer() -> void:
 			"dessin":
 				await jeu._commencer("foret")
 				_le_dessin_de_la_flore()
+			"v2":
+				await _le_monde_v2()
 			_:
 				await _la_cueillette_nourriciere()
 				await _les_retouches()
@@ -661,6 +663,7 @@ func _lancer() -> void:
 	await _la_faim_de_la_noire()
 	await _le_collet_de_la_noire()
 	await _la_noire_reunie()
+	await _le_monde_v2()
 	await _conclure()
 
 
@@ -2051,6 +2054,89 @@ func _la_noire_reunie() -> void:
 	feu.queue_free()
 	N.partie = false
 	N.cicatrices = 0
+
+
+# --- le monde de la graine 1 d'Orvane V2 (scripts/orvane_v2.gd) : traduit, dessiné, joué ; ce qu'on y prend reste sur l'appareil ---
+func _le_monde_v2() -> void:
+	print("Le monde de la graine 1 (Orvane V2)")
+	var V2 := load("res://scripts/orvane_v2.gd")
+	var Best := load("res://scripts/bestiaire.gd")
+	var inst: Dictionary = V2.lire(jeu.donnees.V2_GRAINE_1)
+	verif(not inst.is_empty() and str(inst["contrat"]) == "orvane-v2/1.0" and inst["lignees"].size() == 4 and inst["carte"]["zones"].size() == 40,
+		"sa copie se lit, au contrat d'Orvane V2 (%s) : %d lignées, %d zones, au cycle %d" % [str(inst.get("contrat", "?")), inst.get("lignees", []).size(), inst.get("carte", {}).get("zones", []).size(), int(inst.get("cycle", 0))])
+	verif(not V2.compatible("orvane-v2/2.0") and V2.compatible("orvane-v2/1.3") and V2.lire("res://donnees/index.json").is_empty(), "le traducteur lit les versions 1.x du contrat, pas la 2.0, ni un fichier d'Orvane v1")
+	var m: Dictionary = V2.traduire(inst, jeu.donnees.index_secours())
+	var par_id := {}
+	for t in m["index"]["taxons"]:
+		par_id[str(t["id"])] = t
+	var lieux_: Array = m["lieux"].keys()
+	lieux_.sort()
+	verif(par_id.size() == 4 and lieux_ == ["foret", "grotte", "lande", "marais", "prairie"] and m["carte"]["parcelles"].size() == 70,
+		"traduit : 4 lignées, les habitats en biomes (%s), 40 zones et la mer autour (%d parcelles)" % [", ".join(PackedStringArray(lieux_)), m["carte"]["parcelles"].size()])
+	# chaque lignée, dessinée par Lisière d'après le plan de corps tiré de son graphe : la forme suit ses membres
+	var formes := []
+	var mal := []
+	for b in m["lieux"]:
+		for t in m["lieux"][b]["taxons"]:
+			var plan: Dictionary = t["plan"]
+			var sq: Dictionary = Best.lire(t, Best.largeur_de(float(plan["masse_kg"]), Best.est_chasseur(plan)))
+			var pattes := int(plan["corps"]["pattes"])
+			if sq.is_empty() or sq["corps"].is_empty() or sq["yeux"].is_empty() or sq["pattes"].size() != pattes:
+				mal.append(str(t["nom"]))
+			var f := "%s : %s, %d pattes" % [str(t["nom"]).split(" ")[0], str(plan["corps"]["forme"]), pattes]
+			if not formes.has(f):
+				formes.append(f)
+	formes.sort()
+	var testes: Dictionary = {}
+	var rovelna: Dictionary = {}
+	for t in m["lieux"]["prairie"]["taxons"]:
+		if str(t["nom"]).begins_with("Testes"):
+			testes = t
+		if str(t["nom"]).begins_with("Rovelna"):
+			rovelna = t
+	verif(mal.is_empty() and str(testes.get("plan", {}).get("corps", {}).get("forme", "")) == "hexapode" and str(rovelna.get("plan", {}).get("regime", "")) == "carnivore" and str(rovelna.get("plan", {}).get("activite", "")) == "nocturne",
+		"chaque lignée est dessinée d'après son graphe (%s) ; Testes, six membres sur trois segments, en hexapode ; Rovelna chasse, la nuit (son ouïe nocturne)%s" % ["; ".join(PackedStringArray(formes)), "" if mal.is_empty() else " — mal dessinées : " + ", ".join(PackedStringArray(mal))])
+	# l'écran-titre la propose ; on y entre, et l'on s'éveille dans sa prairie la plus proche du centre
+	var propose: Array = jeu._lieux_du_titre()
+	verif(propose.any(func(x): return str(x["id"]) == "ouvert:v2-graine-1" and str(x["nom"]) == "Le monde de la graine 1"), "l'écran-titre propose « Le monde de la graine 1 »")
+	var avant_pressions: int = V2.garde().size()
+	var fichier_avant := FileAccess.file_exists(V2.PRESSIONS)
+	verif(jeu.donnees.entrer_v2(), "on y entre")
+	await jeu._commencer("prairie", {}, true)
+	var C = jeu.carte
+	var reg: Dictionary = C.regions[C.depart] if C != null else {}
+	verif(jeu.en_partie and jeu.ouvert and C != null and C.regions.size() == 70 and str(reg.get("id", "")) == "z13" and jeu.biome == "prairie",
+		"la partie commence dans le monde V2, dans sa prairie la plus proche du centre (%s), sur une carte de %d parcelles" % [str(reg.get("id", "?")), C.regions.size() if C != null else 0])
+	var F: Dictionary = jeu.faune
+	var ids := func(k): return F[k].map(func(e): return str(e["id"]))
+	verif(ids.call("proies_jour").has("v2-4") and ids.call("proies_jour").has("v2-1") and ids.call("chasseurs_nuit") == ["v2-3"],
+		"sa faune : les proies du jour (%s), le chasseur de la nuit (%s) ; les rampeurs de 40 g se montrent dans ce monde" % [", ".join(PackedStringArray(ids.call("proies_jour"))), ", ".join(PackedStringArray(ids.call("chasseurs_nuit")))])
+	var hautes: int = C.regions.filter(func(r): return float(r["haut"]) > 0.3).size()
+	verif(hautes >= 8 and C.regions.filter(func(r): return r["eau"]).size() == 30, "le relief suit l'altitude de ses zones (%d parcelles hautes : les falaises) ; la mer l'entoure (30 parcelles)" % hautes)
+	# ce qu'on y prend devient des pressions V2, gardées sur l'appareil ; rien ne part au monde d'Orvane v1
+	Orvane.compter("v2-4", "prairie", "prelevement", 2.0, "", "z13", "", "melee")
+	Orvane.compter("v2-2", "prairie", "capture", 1.0, "", "z13")
+	Orvane.compter("v2-4", "prairie", "rencontre", 5.0, "", "z13")
+	var lots_v1: int = Orvane.lots_en_attente()
+	var gardee_v2: Dictionary = JSON.parse_string(JSON.stringify(load("res://scripts/partie_gardee.gd").photo(jeu)))
+	var n_: int = jeu.lots.clore()
+	var g: Array = V2.garde()
+	var dernier: Dictionary = g[-1] if not g.is_empty() else {}
+	var p4: Array = dernier.get("pressions", []).filter(func(p): return int(p["lignee"]) == 4)
+	var eff: float = float(inst["lignees"][3]["zones"][13])
+	verif(n_ == 2 and g.size() == avant_pressions + 1 and str(dernier.get("contrat", "")) == "orvane-v2/1.0" and p4.size() == 1 and absf(float(p4[0]["part"]) - 2.0 / eff) < 1e-12,
+		"deux bêtes chassées et une apprivoisée deviennent deux pressions V2 (une part de leur lignée dans leur zone : %s de Testes), gardées sur l'appareil" % (str(p4[0]["part"]) if p4.size() > 0 else "?"))
+	verif(Orvane.en_cours() == 0 and Orvane.lots_en_attente() == lots_v1 and not jeu.lots.permis() and jeu.lots.texte().contains("graine 1"),
+		"rien n'en part au monde d'Orvane v1 : le kit l'a oublié, aucun lot ne l'attend")
+	verif(bool(gardee_v2.get("monde_v2", false)) and str(gardee_v2.get("nom", "")) == "Le monde de la graine 1", "la partie gardée sait qu'elle est dans le monde V2 (« %s »)" % str(gardee_v2.get("nom", "")))
+	# (on rend l'appareil comme on l'a trouvé)
+	if not fichier_avant:
+		DirAccess.remove_absolute(V2.PRESSIONS)
+	# de retour au titre, c'est le monde d'Orvane qu'on lit
+	jeu._vider()
+	await jeu.donnees.charger_index()
+	verif(not jeu.donnees.v2_actif and str(jeu.donnees.index.get("monde", {}).get("id", "")) == "orvane" and jeu.donnees.carte_v2() == null,
+		"au retour au titre, on relit le monde d'Orvane")
 
 
 func _conclure() -> void:
@@ -4101,9 +4187,9 @@ func _lieu_sans_bord() -> void:
 	var propose: Array = jeu._lieux_du_titre()
 	verif(jeu.ui._portail_b != null and jeu.ui._portail_b.get_parent() == jeu.ui._ligne_compte and jeu.R.PORTAIL == "https://stonevalleyoff-ai.github.io/",
 		"l'écran-titre a son « Retour au portail », à côté du compte et du tableau des scores")
-	verif(propose.size() == 1 and str(propose[0]["id"]) == "ouvert:monde" and jeu.donnees.lieux().size() > 1,
-		"l'écran-titre ne propose que « %s » (%s) : plus les lieux d'un seul biome (%d se liraient)" % [propose[0]["nom"] if propose.size() > 0 else "?",
-		propose[0]["detail"] if propose.size() > 0 else "?", jeu.donnees.lieux().size()])
+	verif(propose.size() == 2 and str(propose[0]["id"]) == "ouvert:monde" and str(propose[1]["id"]) == "ouvert:v2-graine-1" and jeu.donnees.lieux().size() > 1,
+		"l'écran-titre ne propose que « %s » (%s) et « %s » (le monde d'Orvane V2) : plus les lieux d'un seul biome (%d se liraient)" % [propose[0]["nom"] if propose.size() > 0 else "?",
+		propose[0]["detail"] if propose.size() > 0 else "?", propose[1]["nom"] if propose.size() > 1 else "?", jeu.donnees.lieux().size()])
 	await jeu._commencer("prairie", {}, true)
 	var W = jeu.monde
 	var jo = jeu.joueur

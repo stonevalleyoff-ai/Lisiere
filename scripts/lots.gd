@@ -36,7 +36,8 @@ func _ready() -> void:
 
 # le jeu envoie-t-il ? Sa clé, une vraie partie (l'essai, seulement vers son faux service), les bêtes du monde tel qu'il est
 func permis() -> bool:
-	if jeu == null or Orvane.cle_jeu == "" or jeu.donnees.memoire_forcee != "":
+	# (le monde d'Orvane V2 n'est pas celui de la v1 : rien n'y part ; clore en fait des pressions V2, gardées sur l'appareil)
+	if jeu == null or Orvane.cle_jeu == "" or jeu.donnees.memoire_forcee != "" or jeu.donnees.v2_actif:
 		return false
 	if jeu.essai != null:
 		return vers != "" and Orvane.supabase_url == vers
@@ -70,6 +71,8 @@ func au_fil() -> void:
 
 # clôt ce qui est compté en un lot (s'il y a de quoi) et dépose tout ce qui attend ; rend le nombre de lots clos ici
 func clore() -> int:
+	if jeu != null and jeu.donnees.v2_actif:
+		return clore_v2()
 	if not permis():
 		return 0
 	var avant: int = Orvane.lots_en_attente()
@@ -80,6 +83,18 @@ func clore() -> int:
 	clos_partie += n
 	deposer()
 	return n
+
+
+# le monde d'Orvane V2 (scripts/orvane_v2.gd) : ce que le kit a compté devient un message de pressions V2 (les bêtes chassées ou
+# apprivoisées : un prélèvement, une part de leur lignée dans leur zone), gardé sur l'appareil ; le kit l'oublie, pour que rien
+# n'en parte au monde d'Orvane v1. Rend le nombre de pressions gardées
+func clore_v2() -> int:
+	if jeu == null or not jeu.donnees.v2_actif:
+		return 0
+	var m: Dictionary = jeu.donnees.OrvaneV2.pressions(Orvane._evenements.values(), jeu.donnees.v2["instantane"])
+	jeu.donnees.OrvaneV2.garder(m)
+	Orvane.oublier()
+	return m["pressions"].size()
 
 
 # dépose les lots qui attendent, un à un (le kit en dépose un à la fois) ; au premier refus, les autres attendent avec lui
@@ -123,6 +138,8 @@ func en_cours() -> bool:
 
 # ce que la pause en dit ("" : rien à dire)
 func texte() -> String:
+	if jeu != null and jeu.donnees.v2_actif:
+		return "Le monde de la graine 1 n'a pas encore de serveur : ce que tu y chasses est gardé sur l'appareil, en pressions pour Orvane V2."
 	if not permis():
 		return ""
 	var att: int = Orvane.lots_en_attente()

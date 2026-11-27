@@ -29,7 +29,7 @@ Chaque bête du jeu est une lignée vraie d'Orvane, au dernier cycle publié : s
   - **Le marais** : la boue, l'eau dormante, le brouillard bien plus souvent ; les **fondrières** : de l'eau noire aux genoux ; qui s'y arrête s'enfonce jusqu'aux cuisses et n'avance plus qu'à peine, et les sangsues s'y mettent ; il faut marcher pour s'en tirer. La nuit, des **feux follets** dansent au-dessus, et fuient qui approche. La **tourbe** tient un feu soixante secondes (une bûche : vingt-cinq) : « Nourrir le feu » la prend d'abord.
   - **Le désert** : des jours qui brûlent à découvert (l'ombre d'un arbre, une tente, une gorgée soulagent), des nuits qui gèlent (un feu), la canicule en toute saison sauf l'hiver, le **vent de sable**, un vent brûlant (on n'y voit plus, on avance à peine, le feu mange son bois) ; le sable et ses dunes freinent un peu le pas. De vieilles **carcasses ensablées** : de la ferraille (trois morceaux chacune).
   - Tout cela est posé d'après la graine du monde, au même endroit à chaque fois ; ce qu'on y a pris se garde avec la partie.
-- **Le monde ouvert** (`MONDE-OUVERT.md`) : à l'écran-titre, « Le monde d'Orvane » est le seul choix (les lieux d'un seul biome ne se proposent plus ; le jeu sait toujours les jouer : l'essai, la vitrine, une partie gardée d'avant). C'est le monde entier, d'un seul tenant, avec la géographie d'Orvane (`outils/carte.js`, `donnees/carte.json`, `scripts/carte.gd`) : 136 régions de terre, une par parcelle. On s'éveille dans la prairie du centre ; le monde se fabrique par morceaux autour de la veilleuse et ne garde que ce qu'on y change. D'un biome à l'autre, le sol, les plantes, les bêtes et le climat changent ; l'eau est une frontière, et une crête de roche ferme les passages qu'Orvane ne connaît pas. Une rivière se passe à ses gués (de l'eau jusqu'aux genoux), ou sur un **pont de fortune** qu'on fabrique au bord (6 bois, 3 fibres, touche 4) et qui ne dure pas ; lié de filin (deux filins à la place des fibres, quand on en a), il tient trois fois plus (voir l'atelier). À la pause, le carnet montre **la carte** de ce qu'on a découvert, si l'on a fabriqué sa carte (voir l'atelier).
+- **Le monde ouvert** (`MONDE-OUVERT.md`) : à l'écran-titre, « Le monde d'Orvane » est le premier choix ; le second, « Le monde de la graine 1 », vient d'Orvane V2 (plus bas). Les lieux d'un seul biome ne se proposent plus ; le jeu sait toujours les jouer : l'essai, la vitrine, une partie gardée d'avant. C'est le monde entier, d'un seul tenant, avec la géographie d'Orvane (`outils/carte.js`, `donnees/carte.json`, `scripts/carte.gd`) : 136 régions de terre, une par parcelle. On s'éveille dans la prairie du centre ; le monde se fabrique par morceaux autour de la veilleuse et ne garde que ce qu'on y change. D'un biome à l'autre, le sol, les plantes, les bêtes et le climat changent ; l'eau est une frontière, et une crête de roche ferme les passages qu'Orvane ne connaît pas. Une rivière se passe à ses gués (de l'eau jusqu'aux genoux), ou sur un **pont de fortune** qu'on fabrique au bord (6 bois, 3 fibres, touche 4) et qui ne dure pas ; lié de filin (deux filins à la place des fibres, quand on en a), il tient trois fois plus (voir l'atelier). À la pause, le carnet montre **la carte** de ce qu'on a découvert, si l'on a fabriqué sa carte (voir l'atelier).
 - **L'atelier** (`scripts/atelier.gd`) : au-delà du feu, de la torche et de la lance, trente-quatre choses à fabriquer. Tout part d'un **établi**, qu'on monte de ses mains (6 bois, 2 pierres, 2 fibres, depuis le sac : B, ou le bouton « Sac ») et qu'on pose ; le reste s'y fabrique (« Agir » près de lui ouvre sa page).
   - **Des matières** : la corde et la bâche (des fibres), la **peau** (la chasse en donne, d'une à quatre selon la bête), la **ferraille** (dans les **vestiges** d'autres veilleuses : trois par lieu, un sur le chemin dans trois régions sur quatre du monde ouvert), l'eau ; le **filin** (trois **fibres longues**, commises à l'établi : voir plus bas). On porte vingt de chaque matière ; quarante avec un sac à dos.
   - **Un camp**, qui se pose et se replie : la **tente** (un abri contre la pluie, le vent, un peu le froid ; on y dort), le **hamac** (près d'un arbre), le **récupérateur d'eau** (il se remplit sous la pluie : une gorgée en douze secondes d'averse), le **filet** (une proie de 8 kg au plus s'y prend, et se relève sans combat : de la viande, une peau), le **grand filet** (de filin), le **grand collet** (de filin : il n'est fait que pour la Noire, voir plus bas), le **cerf-volant**.
@@ -156,6 +156,67 @@ Tant que le monde publié n'a pas de mémoire, on l'essaie à la main : `-- --me
 
 **Les lots vont dans le monde d'Orvane** (`monde: "orvane"`, `scripts/regles.gd`), comme ceux de Stone Valley : ils partent dans le Supabase d'Orvane avec la **clé du jeu** (`CLE_JEU`, publique, `orv_…` : Lisière y est inscrit sous le nom « lisiere »), et le cycle de la nuit les lit. **Ils partent pendant la partie**, pas seulement à la fin (`scripts/lots.gd`) : ce qui est compté se garde sur l'appareil à chaque sauvegarde (toutes les vingt secondes, à la pause, quand le jeu passe derrière une autre application : `Orvane.garder()`) ; un lot se clôt au plus tous les quarts d'heure de jeu (Orvane en accepte 48 par joueur et par jour), et tout de suite au retour au titre et à la fin de la partie ; au lancement, ce qui restait d'une partie d'avant se clôt aussi. Chaque lot clos part aussitôt, avec ceux qui attendaient ; refusé ou sans réseau, il reste sur l'appareil et repart au moment suivant. La pause dit ce que le monde a reçu de la partie. Le joueur, pour Orvane, est une empreinte : celle de son compte StoneValley s'il est connecté (le même joueur sur tous ses appareils), sinon celle de l'appareil ; Orvane n'en garde qu'un pseudonyme. Ce qui part : les bêtes croisées (`rencontre`), chassées (`prelevement`, de près ou au piège), apprivoisées (`capture`), rendues aux siens ou enfuies en rompant leur longe (`liberation`), et ce que retient la mémoire (plus haut). L'essai et la vitrine n'envoient rien : l'essai joue les envois contre un faux Supabase d'Orvane (`outils/faux-compte.js`, `orvane_deposer`). `MONDE_DES_LOTS = "essai"` les mettrait dans le bac à sable (gardés quatorze jours, lus par aucun monde). La clé d'administration ne va jamais dans le jeu.
 
+## Le monde de la graine 1 (Orvane V2)
+
+Le second choix de l'écran-titre. **Orvane V2** est le prototype du monde suivant (le dépôt Fourretout, `orvane-v2/`). Dans la V2, une bête n'est pas décrite : son corps est construit par un génome (des segments, des membres, des tissus), puis il évolue. Elle apprend avec un petit cerveau. La V2 publie ses mondes au **contrat `orvane-v2/1.0`** (son `CONTRAT.md`) : un instantané avec une carte de zones et des lignées, et pour chacune ses fiches (son corps en graphe, ce qu'elle mange, ce qu'elle sait faire).
+
+« Le monde de la graine 1 » est le monde de la graine 1 de la V2, au cycle 2 000 (la série du lot E). Il a quatre lignées et 40 zones. Le jeu le lit comme les autres et le joue avec ce qu'il sait déjà faire.
+
+- **La copie** : `donnees/orvane-v2/graine-1.json` (87 Ko).
+  - `node outils/orvane-v2.js` la refait depuis un dépôt Fourretout posé à côté (`../Fourretout/orvane-v2`).
+  - L'outil la met au contrat et la valide avec le `contrat.js` de la V2. Un instantané qui n'est pas au contrat n'est pas copié.
+  - `--depuis`, `--graine` et `--serie` choisissent un autre monde.
+- **Le traducteur** (`scripts/orvane_v2.gd`) fait de l'instantané ce que le jeu sait jouer : un index, des lieux, une carte.
+  - Il ne lit qu'un contrat `orvane-v2/1.x`. Un autre contrat majeur retire le monde du titre, il ne le joue pas de travers.
+  - Les deux mondes ne se mêlent pas : `scripts/donnees.gd` entre dans la V2 (`entrer_v2`) et en sort (`quitter_v2`, au retour au titre).
+
+| dans le jeu | dans l'instantané V2 |
+| --- | --- |
+| les régions de la carte : une par zone, le nord en haut, entourées de mer | `carte.zones` (8 × 5 zones de 250 km) |
+| le biome d'une région | l'habitat de sa zone : plaine → prairie, forêt → forêt, falaise → lande, marais → marais, grotte → grotte |
+| le relief d'une région | l'altitude de la zone (de 350 à 1 300 m) |
+| les bêtes d'une région, et combien souvent elles viennent | les lignées et leurs `effectifs` dans les zones de ce biome |
+| leur taille, leur vitesse, leur flair | la masse, la vitesse et les yeux et les oreilles de leur fiche |
+| qui chasse, qui fuit | ce qu'elle mange (`diete`) : la moitié de proies ou plus, elle chasse |
+| le jour ou la nuit | ce qu'elle sait faire : une ouïe nocturne ou l'écholocation, elle vit la nuit |
+| leur dessin | le graphe de l'adulte (`anatomie.graphe.adulte`), traduit en plan de corps (voir « Le dessin ») |
+| ce que la partie renvoie | des pressions V2 (plus bas) |
+
+**Le dessin.** Le jeu n'a pas eu besoin d'un nouveau dessin. Lisière dessine déjà chaque bête d'après un plan de corps (`scripts/bestiaire.gd`). Le traducteur tire ce plan du graphe anatomique de la V2 :
+- **la forme** vient du nombre de membres : aucun ou un, un serpent ; deux ou trois, un bipède ; quatre ou cinq, un quadrupède ; six ou plus, un hexapode ;
+- **les proportions** viennent des longueurs. La longueur du corps, rapportée à sa masse, le fait allongé ou trapu. Celle des membres, rapportée au corps, le fait haut ou bas sur pattes. La queue suit le nombre de segments du tronc ;
+- **les yeux, les oreilles et la carapace** viennent des capteurs et des tissus ;
+- **la couleur** vient du pigment (`contraste`) : un camouflage tire la robe de sa famille vers le vert-de-gris, une couleur vive vers le roux, et le motif suit (des taches, des bandes, une toxine).
+
+Ce que la V2 ne dit pas prend une valeur moyenne, la même pour toutes, et rien n'est inventé : pas de cornes, de crête, d'ailes ni d'antennes.
+- `outils/godot.sh --headless --path . --script outils/portraits_v2.gd -- <dossier>` dessine chaque lignée en PNG, avec deux bêtes de la v1 pour comparer.
+- À la graine 1, cela donne : Sofamo, un petit brouteur tacheté de 44 g ; Testes, un hexapode de 41 g (une troisième paire de membres, le résultat du lot E) ; Luqui, un casseur de noix de 7 kg ; Rovelna, un chasseur de nuit de 10 kg.
+
+**Ce que le traducteur choisit**, là où la V2 ne dit rien :
+- **Les plantes, le sol et le temps** de chaque biome sont ceux de la copie de la v1. La V2 ne publie ni herbier ni météo au format du kit.
+- **La plus petite bête montrée** pèse 30 g dans ce monde, contre 200 g dans celui d'Orvane v1 (`OrvaneV2.MASSE_MIN`). Sans cela, les rampeurs de la V2, des milliards de bêtes de 40 g, n'y seraient pas.
+- **Le reste du plan de la bête** a des valeurs moyennes, les mêmes pour toutes :
+  - le cou, la tête, le museau (plus long chez un chasseur) ;
+  - la sociabilité ;
+  - l'audace (plus grande chez un chasseur).
+- **La mémoire des populations** : la V2 n'en publie pas. Les bêtes de ce monde n'ont que leur nature.
+
+**Ce que la partie renvoie.** Les bêtes que la veilleuse prend (chassées, prises au filet, apprivoisées) deviennent **des pressions V2** : un prélèvement, une part de la lignée dans sa zone. C'est ce que le contrat 1.0 sait recevoir.
+- Elles sont gardées sur l'appareil (`user://orvane-v2-pressions.json`), car la V2 n'a pas encore de serveur qui les reçoive.
+- Rien ne part au monde d'Orvane v1 : les lots n'y vont pas, et le kit oublie ce qu'il a compté.
+- L'écran de fin le dit. La partie gardée sait dans quel monde elle est, et y revient.
+
+L'essai le vérifie (`-- --essai --seulement v2`, et dans l'essai entier). Il contrôle :
+- la traduction et les dessins ;
+- l'entrée au titre ;
+- le départ dans la prairie la plus proche du centre, sur une carte de 70 parcelles (40 zones et la mer) ;
+- la faune du jour et de la nuit ;
+- le relief et la mer ;
+- les pressions ;
+- que rien ne part à la v1 ;
+- la partie gardée ;
+- le retour au monde d'Orvane.
+
 ## Le compte
 
 Le même que pour Stone Valley : le bouton « Se connecter », sous « Entrer dans la nuit », ouvre une page du carnet (`scripts/interface_porte.gd`) pour se connecter, créer un compte ou demander un nouveau mot de passe. Un compte de Stone Valley y entre tel quel.
@@ -229,6 +290,9 @@ outils/godot.sh --path . -- --vitrine --heure nuit         # la vitrine : une sc
 outils/film.sh /tmp/film -- --vitrine --heure jour         # la filmer image par image (et sa planche-contact)
 outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu foret --sortie /tmp/planche   # le bestiaire d'un lieu, en une image, sans écran
 outils/godot.sh --path . -- --betes --lieu foret            # la vitrine du bestiaire : toutes les bêtes d'un lieu, dans le vrai jeu (--heure nuit, --image, --figees)
+node outils/orvane-v2.js                                   # refaire la copie du monde de la graine 1 (Orvane V2, depuis ../Fourretout/orvane-v2)
+outils/godot.sh --headless --path . -- --essai --seulement v2                     # l'essai du monde de la graine 1, seul
+outils/godot.sh --headless --path . --script outils/portraits_v2.gd -- /tmp/v2     # ses bêtes, dessinées, en PNG
 ```
 
 La vitrine (`scripts/vitrine.gd`) met en scène une partie à une heure choisie (`--heure jour|soir|nuit|aube`, `--duree`, `--lieu`, `--mobile` ; `--cueillette` : elle cueille fleurs et champignons ; `--fruits` : elle cueille les fruits des arbres, les épis, le lichen, les cactus ; `--planche arbres|sol|geste|secouer`, avec `--gros` : la cueillette nourricière posée en planche, de près (« secouer » : un palmier trop haut pour son bras, dont elle secoue le fût) ; `--planche flore --lieu marais` : tout l'herbier d'un biome en planche, chaque plante à sa taille, la veilleuse pour l'échelle, la planche d'Orvane à côté de chacune, son nom, sa forme, sa hauteur et ses caractères dessous — `--strate arbre,buisson,sol,eau,champignon`, `--formes cactus,agave`, `--fois 3` (trois individus), `--etat entame,cueilli,neige,feu,roussi,calcine,souche,printemps,hiver`, `--toutes` (toutes les formes que Lisière dessine), `--sans-orvane`, `--sur-le-sol`) : le feu, des bêtes de chaque sorte, la veilleuse qui attend, marche, coupe, chasse, cueille, prend une torche, a peur et se fait mordre. Avec `--temps pluie|orage|crue|neige|brouillard|canicule|tourmente|cendres|sable|incendie`, elle montre le temps qu'il fait : la veilleuse va là où ça se passe (sous un arbre, dans l'eau, près de l'arbre que la foudre frappe, contre les flammes) ; `--image <chemin> --a 0.3,0.6,0.9` en garde des images. Avec `--pres fondriere|faille|fumerolle|mare|obsidienne|tourbe|bois_flotte|carcasse|dune` (et `--lieu marais|volcan|banquise|desert`), elle se tient près de la plus proche de ces choses du pays. La répartition de la flore : `--recense` (le recensement, puis on s'en va), `--graine 7` (le même lieu d'une fois à l'autre), `--recul 0.55` et `--depuis x,y` valent aussi pour un lieu fermé, `--vers roseau` la pose près d'une plante de cette forme. L'artisanat des plantes : `--page sac|etabli --artisanat` (la fibre longue, le filin, les aromates, leur baume, un grand filet, une longe de filin dans le sac), `--pose filet_filin --etat prise`, `--pose piquet --aupres piquet --compagne longe,piquet,affolee` (sa bête se débat au bout de sa longe de filin), `--botanique encens,onguent,parfum` (la fumée bleue sur le feu, le baume qui agit, l'odeur qui monte d'elle), `--pont-ici` (un pont lié de filin à côté d'un pont de fibres), `--ouvert --depuis 20420,-11060 --pont --filin` ; `--loupe 2` regarde deux fois plus près. La faim de la Noire : `--noire 5` (la dixième nuit, elle en chemin), `--noire saccage --pose tente,epouvantail,filet --duree 30` (le feu bas, le camp dans le noir : elle y va, flaire, met en pièces ; avec `--pose piquet --compagne longe,piquet`, elle prend la bête), `--noire crepuscule --heure soir` (son appel dans le jour qui baisse, elle à la lisière avant la nuit), `--pose tente,hamac,recuperateur,filet,filet_filin,epouvantail,mangeoire,carre --etat saccage` (les épaves ; `gauche` : elle tirait de l'autre côté ; `mordu` : dans sa gueule), `--pose piquet --etat rompue` (le bout de longe qu'elle a laissé), `--noire 5 --carnet --tout --bas` (ce que le carnet en garde). La fin de la Noire : `--noire collet` (la nuit, elle flaire un collet qui sent la main, renâcle, s'en détourne), `--noire prise` (le nœud serré, ses élans au bout du filin ; `--frappe` : la veilleuse frappe jusqu'à la cicatrice ; `--dedans` : elle se fait mordre ; `--torche` ; de jour aussi, pour la regarder), `--noire cicatrices 2` (de jour, à deux pas, puis elle s'en va en boitant), `--noire part` (l'aube de son départ, sa piste, puis la page ; `--page depart`, `--aupres couche`, `--carnet`), `--pose collet,collet,collet,couche --etat planche` (le collet tendu, serré, rompu, et sa couche). `outils/film.sh` la filme avec un vrai rendu, sous un écran virtuel.

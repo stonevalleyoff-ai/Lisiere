@@ -60,7 +60,7 @@ static func resume_portail(jeu) -> Dictionary:
 	if jeu.get("carte") != null:
 		for k in jeu.decouvertes:
 			biomes[jeu.carte.regions[k]["type"]] = true
-	return {"nom": "Le monde d'Orvane" if jeu.ouvert else str(jeu.biome_info.get("nom", jeu.biome)), "lieu": str(jeu.biome_info.get("nom", jeu.biome)),
+	return {"nom": jeu.donnees.nom_monde() if jeu.ouvert else str(jeu.biome_info.get("nom", jeu.biome)), "lieu": str(jeu.biome_info.get("nom", jeu.biome)),
 		"jour": int(jeu.jour), "nuits": int(jeu.nuits), "saison": str(jeu.saison), "regions": jeu.decouvertes.size(), "biomes": biomes.size(),
 		"croisees": int(jeu.croisees), "chassees": int(jeu.chassees), "sante": int(round(float(jeu.joueur.sante))), "quand": int(Time.get_unix_time_from_system())}
 
@@ -98,7 +98,8 @@ static func photo(jeu) -> Dictionary:
 		"v": jeu.monde.version_gardee() if jeu.monde != null else VERSION,
 		"quand": int(Time.get_unix_time_from_system()),
 		"biome": jeu.biome,
-		"nom": "Le monde d'Orvane" if jeu.ouvert else str(jeu.biome_info.get("nom", jeu.biome)),
+		"nom": jeu.donnees.nom_monde() if jeu.ouvert else str(jeu.biome_info.get("nom", jeu.biome)),
+		"monde_v2": jeu.donnees.v2_actif,
 		"graine": jeu.graine,
 		"horloge": snappedf(jeu.horloge, 0.01),
 		"jour": jeu.jour,

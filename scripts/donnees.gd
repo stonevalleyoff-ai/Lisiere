@@ -7,6 +7,9 @@ extends RefCounted
 # joueurs (la mémoire d'Orvane, docs/12 et docs/50 : Orvane.dispositions).
 
 const SECOURS := "res://donnees/"
+const OrvaneV2 := preload("res://scripts/orvane_v2.gd")
+# le monde de la graine 1 d'Orvane V2 (scripts/orvane_v2.gd, outils/orvane-v2.js) : sa copie dans le jeu
+const V2_GRAINE_1 := "res://donnees/orvane-v2/graine-1.json"
 const TERRE := ["marche", "course", "saut", "fouissage", "grimpe", "reptation"]
 # la mémoire forcée, pour essayer à la main tant que le monde publié n'en porte pas (-- --memoire <nom>, ?memoire=<nom>) : ce
 # que chaque population du lieu aurait appris. Elle ne touche que ce qu'on lit ; une partie jouée ainsi n'envoie rien.
@@ -31,9 +34,13 @@ var hors_ligne_force := false
 # "" : la mémoire du monde, telle qu'il la publie ; sinon un nom de MEMOIRES
 var memoire_forcee := ""
 var _secours: Dictionary = {}
+# le monde d'Orvane V2, traduit (scripts/orvane_v2.gd) : { index, lieux, carte, zones, instantane } ; v2_actif : c'est lui qu'on joue
+var v2: Dictionary = {}
+var v2_actif := false
 
 
 func charger_index() -> Dictionary:
+	quitter_v2()
 	if not hors_ligne_force:
 		var i = await Orvane.lire_json(Orvane.monde_url.trim_suffix("/") + "/morceaux/index.json")
 		if typeof(i) == TYPE_DICTIONARY and i.has("biomes"):
@@ -43,6 +50,41 @@ func charger_index() -> Dictionary:
 	index = index_secours()
 	en_ligne = false
 	return index
+
+
+# le monde de la graine 1 d'Orvane V2 : traduit, il devient l'index qu'on joue (ses biomes, ses lignées). false s'il ne se lit pas
+func entrer_v2(chemin: String = V2_GRAINE_1) -> bool:
+	var inst := OrvaneV2.lire(chemin)
+	if inst.is_empty():
+		return false
+	v2 = OrvaneV2.traduire(inst, index_secours())
+	index = v2["index"]
+	en_ligne = false
+	v2_actif = true
+	return true
+
+
+func quitter_v2() -> void:
+	v2 = {}
+	v2_actif = false
+
+
+# ce qu'on propose à l'écran-titre pour la V2 ({} : sa copie manque, ou ne suit pas le contrat)
+func entree_v2() -> Dictionary:
+	var inst := OrvaneV2.lire(V2_GRAINE_1)
+	if inst.is_empty():
+		return {}
+	return {"id": "ouvert:v2-graine-1", "nom": OrvaneV2.nom(inst), "lignees": inst.get("lignees", []).size(),
+		"detail": "Orvane V2, au cycle %d : des bêtes nées d'un génome qui construit leur corps" % int(inst.get("cycle", 0))}
+
+
+func nom_monde() -> String:
+	return str(index.get("monde", {}).get("nom", "Le monde d'Orvane")) if v2_actif else "Le monde d'Orvane"
+
+
+# la carte du monde qu'on joue : celle de la V2, ou null (celle de donnees/carte.json)
+func carte_v2():
+	return v2.get("carte") if v2_actif else null
 
 
 func index_secours() -> Dictionary:
@@ -106,6 +148,16 @@ func biome(id: String) -> Dictionary:
 func charger_lieu(id: String) -> Dictionary:
 	var garde := local("silhouettes/%s.json" % id)
 	var herbier := local("herbier/%s.json" % id)
+	if v2_actif:
+		# (le monde V2 : ses lignées, traduites ; les plantes et le temps du biome, ceux de la copie de la v1)
+		var m = v2["lieux"].get(id)
+		if typeof(m) != TYPE_DICTIONARY:
+			return {}
+		var inst_v2: Dictionary = Orvane.assembler(v2["index"], {id: m})
+		Orvane.instantane = inst_v2
+		Orvane.ajouter_planche(id, {})
+		Orvane.ajouter_herbier(id, herbier)
+		return inst_v2
 	if en_ligne:
 		var inst: Dictionary = await Orvane.lire_lieux([id])
 		if not inst.get("taxons", []).is_empty():
@@ -144,7 +196,8 @@ func faune(inst: Dictionary, id: String) -> Dictionary:
 		if regime == "vegetal" or regime == "synthetique" or str(p.get("famille", "animale")) == "vegetale":
 			continue
 		var masse := float(p.get("masse_kg", 0.0))
-		if masse < 0.2:
+		# (le monde V2 est fait de petites bêtes : on y montre celles de 30 g ; dans celui d'Orvane, rien sous 200 g)
+		if masse < (OrvaneV2.MASSE_MIN if v2_actif else 0.2):
 			continue
 		var terrestre := false
 		for l in p.get("locomotion", []):

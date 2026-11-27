@@ -400,14 +400,25 @@ func _version_du_jeu() -> String:
 # du centre. Les lieux d'un seul biome ne se proposent plus (le jeu sait toujours les jouer : l'essai, la vitrine, une partie
 # gardée d'avant). Il faut que la prairie se lise : sinon, rien ne se propose
 func _lieux_du_titre() -> Array:
+	var out := []
 	for l in donnees.lieux():
 		if str(l["id"]) == "prairie":
-			return [{"id": "ouvert:monde", "nom": "Le monde d'Orvane", "lignees": l["lignees"], "detail": "tous ses biomes, d'un seul tenant"}]
-	return []
+			out.append({"id": "ouvert:monde", "nom": "Le monde d'Orvane", "lignees": l["lignees"], "detail": "tous ses biomes, d'un seul tenant"})
+	# (le monde de la graine 1 d'Orvane V2, traduit par scripts/orvane_v2.gd : sa copie est dans le jeu)
+	var v2_ := donnees.entree_v2()
+	if not v2_.is_empty():
+		out.append(v2_)
+	return out
 
 
 func _lieu_choisi(id: String) -> void:
-	if id.begins_with("ouvert:"):
+	if id == "ouvert:v2-graine-1":
+		# (le monde V2 : on y entre, puis on s'éveille dans sa prairie la plus proche du centre)
+		if not donnees.entrer_v2():
+			ui.message_titre("Le monde de la graine 1 ne se lit pas pour l'instant.")
+			return
+		_commencer("prairie", {}, true)
+	elif id.begins_with("ouvert:"):
 		# (on s'y éveille dans la prairie du centre : scripts/carte.gd)
 		_commencer("prairie", {}, true)
 	else:
@@ -433,7 +444,11 @@ func _commencer(b: String, gardee: Dictionary = {}, ouvert_: bool = false) -> vo
 	if b == "":
 		return
 	ouvert = ouvert_ or bool(gardee.get("ouvert", false))
-	carte = Carte.lire(donnees.index.get("biomes", [])) if ouvert else null
+	# (une partie gardée du monde V2 se reprend dans le monde V2)
+	if bool(gardee.get("monde_v2", false)) and not donnees.v2_actif and not donnees.entrer_v2():
+		ui.message_titre("Cette partie était dans le monde de la graine 1, qui ne se lit pas pour l'instant.")
+		return
+	carte = Carte.lire(donnees.index.get("biomes", []), donnees.carte_v2()) if ouvert else null
 	if carte != null:
 		# (le monde ouvert : on s'éveille dans la prairie du centre)
 		b = str(carte.regions[carte.depart]["type"])
@@ -2067,6 +2082,11 @@ func _fin() -> void:
 		# (une partie jouée toute seule, l'essai ou la vitrine : rien de vrai, rien ne part)
 		depot = "Une partie d'essai : rien n'est envoyé."
 		Orvane.oublier()
+	elif donnees.v2_actif:
+		# (le monde V2 : ce que tu y as pris devient des pressions V2, gardées sur l'appareil ; rien ne part au monde d'Orvane v1)
+		var np_: int = lots.clore()
+		depot = "Le monde de la graine 1 n'a pas encore de serveur : %s, gardé sur l'appareil en pressions pour Orvane V2." % \
+			("ce que tu y as chassé (%d prélèvement%s)" % [np_, "s" if np_ > 1 else ""] if np_ > 0 else "rien à lui renvoyer")
 	elif donnees.memoire_forcee != "":
 		# (des bêtes conduites par une mémoire qui n'est pas celle du monde : ce qu'elles ont fait n'apprendrait rien de vrai)
 		depot = "Une partie à la mémoire forcée (« %s ») : rien n'est envoyé." % donnees.memoire_forcee

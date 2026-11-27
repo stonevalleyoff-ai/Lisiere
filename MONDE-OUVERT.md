@@ -214,6 +214,13 @@ d'un biome à l'autre, on jouait la même partie. Quatre ont maintenant un carac
 - la faune est celle du biome, pas encore celle de la parcelle (la copie gardée ne dit pas la répartition par parcelle) ;
 - **pas mesuré sur un vrai téléphone** : la lecture d'un biome en marchant (le réseau, puis une vingtaine de bêtes à dessiner).
 
+**Un second monde ouvert : le monde de la graine 1 d'Orvane V2** (LISEZ-MOI, « Le monde de la graine 1 ») :
+- c'est le même code, sur une autre carte. `Carte.lire(biomes, donnee)` prend la carte que le traducteur tire des 40 zones de
+  la V2 (`scripts/orvane_v2.gd`) : 8 × 5 régions, le nord en haut, un anneau de mer autour (70 parcelles) ;
+- le relief d'une région vient de l'altitude de sa zone (la parcelle dit sa hauteur, `haut`) ;
+- on s'éveille dans la prairie la plus proche du centre, comme ici ;
+- une prise dit sa zone (`z13`). C'est ce qui en fait une pression V2, la part d'une lignée dans une zone.
+
 ## Ce qui reste incertain
 
 - La fluidité sur un vrai téléphone quand le monde se fabrique en marchant : c'est l'objet de l'étape 2.

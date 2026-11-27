@@ -1,0 +1,290 @@
+extends RefCounted
+# Lisière — le traducteur d'Orvane V2 (scripts/orvane_v2.gd)
+# Orvane V2 (le prototype, dans le dépôt Fourretout : orvane-v2/) publie ses mondes au contrat orvane-v2/1.0 (son CONTRAT.md) : une
+# carte de zones, des lignées, et pour chacune des fiches (son corps en graphe, ce qu'elle mange, ce qu'elle sait faire). Lisière
+# ne connaît que le monde d'Orvane v1 (ses biomes, ses taxons, sa carte de parcelles) : ce traducteur fait, d'un instantané V2,
+# ce que le jeu sait jouer, sans rien inventer de ce que la V2 dit, et en disant ce qu'il choisit là où elle ne dit rien.
+#  - LES LIEUX : chaque habitat de la V2 devient un biome de Lisière (HABITATS). Le sol, les plantes et le temps de ce biome
+#    restent ceux de la copie de la v1 (donnees/) : la V2 ne publie ni herbier ni météo au format du kit ;
+#  - LES BÊTES : chaque lignée devient un taxon (taxon) : sa masse, sa vitesse, ses sens, ce qu'elle mange, ses effectifs par
+#    biome viennent de sa fiche ; son activité, de ce qu'elle sait faire (une ouïe nocturne : elle vit la nuit) ;
+#  - LE DESSIN : Lisière dessine ses bêtes d'après un plan de corps (scripts/bestiaire.gd). Le graphe anatomique de la V2 (des
+#    segments, des membres, leurs longueurs, leurs tissus) devient ce plan (corps) : le nombre de membres fait la forme (aucun :
+#    un serpent ; deux : un bipède ; quatre : un quadrupède ; six : un hexapode), les longueurs font les proportions, les yeux, les
+#    oreilles, la carapace et la couleur (le contraste : un camouflage, une couleur vive) suivent la fiche. Ce que la V2 ne dit
+#    pas (le cou, la tête, le museau) prend une valeur moyenne, la même pour toutes ;
+#  - LA CARTE : les zones de la V2 (une grille) sont les parcelles du monde ouvert, le nord en haut, entourées de mer ; le relief
+#    suit leur altitude ;
+#  - CE QUI REMONTE : les bêtes prises par le joueur deviennent des pressions V2 (un prélèvement : une part d'une lignée dans une
+#    zone), gardées sur l'appareil : la V2 n'a pas encore de serveur qui les reçoive.
+#   var m := OrvaneV2.traduire(instantane, index_v1)    # { index, lieux : { biome : lieu }, carte, zones : [biome par zone] }
+
+const CONTRAT := "orvane-v2/1.0"
+const HABITATS := {"plaine": "prairie", "foret": "foret", "falaise": "lande", "marais": "marais", "grotte": "grotte"}
+const MER := "large"
+# la plus petite bête qu'on montre dans ce monde (le kilogramme) : la V2 est faite de petites bêtes (ses rampeurs pèsent 40 g et
+# comptent des milliards) ; le monde d'Orvane v1 n'en montre aucune sous 200 g
+const MASSE_MIN := 0.03
+const PRESSIONS := "user://orvane-v2-pressions.json"
+# les couleurs d'une famille (la V2 n'en publie pas) : la robe, avant ce que le pigment y change
+const ROBES := {"rampeur": [128, 114, 94], "brouteur": [158, 128, 92], "chasseur": [96, 86, 78]}
+
+
+static func lire(chemin: String) -> Dictionary:
+	if not FileAccess.file_exists(chemin):
+		return {}
+	var d = JSON.parse_string(FileAccess.get_file_as_string(chemin))
+	if typeof(d) != TYPE_DICTIONARY or not compatible(str(d.get("contrat", ""))):
+		return {}
+	return d
+
+
+# un traducteur écrit pour 1.0 lit 1.x (les versions mineures ne font qu'ajouter)
+static func compatible(v: String) -> bool:
+	return v.begins_with("orvane-v2/1.")
+
+
+static func traduire(inst: Dictionary, index_v1: Dictionary) -> Dictionary:
+	var zones: Array = inst.get("carte", {}).get("zones", [])
+	var biome_zone := []
+	for z in zones:
+		biome_zone.append(str(HABITATS.get(str(z.get("habitat", "")), "prairie")))
+	# les biomes de ce monde : ceux de la copie v1 (leur sol, leurs plantes, leur temps), et la mer qui l'entoure
+	var biomes := []
+	var vus := {}
+	for b in biome_zone + [MER]:
+		if vus.has(b):
+			continue
+		vus[b] = true
+		var e: Dictionary = {}
+		for x in index_v1.get("biomes", []):
+			if str(x.get("id", "")) == b:
+				e = x.duplicate(true)
+		if e.is_empty():
+			e = {"id": b, "nom": b, "milieu": "marin" if b == MER else "terrestre", "axes": {}}
+		biomes.append(e)
+	var mois := int(inst.get("carte", {}).get("mois", 6))
+	var saison := "hiver" if mois in [11, 0, 1] else "printemps" if mois in [2, 3, 4] else "été" if mois in [5, 6, 7] else "automne"
+	var monde := {"id": "orvane-v2-graine-%d" % int(inst.get("graine", 0)), "nom": nom(inst), "v2": {"contrat": str(inst.get("contrat", "")), "graine": int(inst.get("graine", 0)), "cycle": int(inst.get("cycle", 0))}}
+	var cycle := {"n": int(inst.get("cycle", 0)), "saison": {"nom": saison}}
+	# les bêtes : un taxon par lignée, avec ses effectifs par biome
+	var taxons := []
+	var resumes := []
+	for l in inst.get("lignees", []):
+		var t := taxon(l, biome_zone)
+		if t.is_empty():
+			continue
+		taxons.append(t)
+		var bs := []
+		for p in t["populations"]:
+			bs.append(p["biome"])
+		resumes.append({"id": t["id"], "nom": t["nom"], "famille": "animale", "regime": t["plan"]["regime"], "masse_kg": t["plan"]["masse_kg"], "biomes": bs})
+	var index := {"orvane": str(index_v1.get("orvane", "1.0")), "monde": monde, "cycle": cycle, "biomes": biomes, "catalogue": {}, "evenements": [], "taxons": resumes}
+	var lieux := {}
+	for b in vus:
+		if b == MER:
+			continue
+		var ts := []
+		for t in taxons:
+			for p in t["populations"]:
+				if p["biome"] == b:
+					var u: Dictionary = t.duplicate(true)
+					u["populations"] = [p]
+					ts.append(u)
+		var info: Dictionary = {}
+		for x in biomes:
+			if str(x["id"]) == b:
+				info = x
+		lieux[b] = {"orvane": index["orvane"], "monde": {"id": monde["id"]}, "cycle": cycle, "biome": info, "taxons": ts}
+	return {"index": index, "lieux": lieux, "carte": carte(inst, biome_zone), "zones": biome_zone, "instantane": inst}
+
+
+static func nom(inst: Dictionary) -> String:
+	return "Le monde de la graine %d" % int(inst.get("graine", 0))
+
+
+# --- une lignée, en taxon ---
+
+static func taxon(l: Dictionary, biome_zone: Array) -> Dictionary:
+	var fiches: Array = l.get("fiches", [])
+	if fiches.is_empty():
+		return {}
+	var f: Dictionary = fiches[0]
+	var a: Dictionary = f.get("anatomie", {})
+	var reg: Dictionary = f.get("regime", {})
+	var proies := float(reg.get("proies", 0.0))
+	var plantes := float(reg.get("plantes", 0.0))
+	var insectes := float(reg.get("insectes", 0.0))
+	var regime := "carnivore" if proies >= 0.5 else "herbivore" if plantes >= 0.6 else "omnivore"
+	var masse := float(a.get("masse_kg", 1.0))
+	var caps := []
+	for c in f.get("capacites", []):
+		if c.get("replique", true) != false:
+			caps.append(str(c.get("nom", "")))
+	var comp: Dictionary = f.get("comportement", {})
+	# l'activité : la nuit pour qui s'y guide (une ouïe nocturne, l'écho) ; sinon le jour (la V2 éprouve ses bêtes le jour et la nuit,
+	# mais ne publie pas laquelle des deux elles préfèrent)
+	var activite := "nocturne" if (caps.has("ouïe nocturne") or caps.has("écholocation")) else "diurne"
+	var loco := ["marche", "course"]
+	if float(comp.get("sauts", 0.0)) > 0.1 or caps.any(func(x): return str(x).contains("sautant")):
+		loco.append("saut")
+	if float(a.get("accroche_N", 0.0)) >= float(a.get("poids_N", 1.0)):
+		loco.append("grimpe")
+	if float(comp.get("enfoui", 0.0)) > 0.02:
+		loco.append("fouissage")
+	var diete := {}
+	if plantes > 0.0:
+		diete["feuilles"] = snappedf(plantes * 0.6, 0.001)
+		diete["graines"] = snappedf(plantes * 0.2, 0.001)
+		diete["fruits"] = snappedf(plantes * 0.2, 0.001)
+	if insectes > 0.0:
+		diete["insectes"] = snappedf(insectes, 0.001)
+	if proies > 0.0:
+		diete["viande"] = snappedf(proies, 0.001)
+	var gr: Dictionary = a.get("graphe", {}).get("adulte", {})
+	var plan := {
+		"regime": regime, "masse_kg": masse, "taille_m": float(gr.get("longueur_m", pow(masse / 1000.0, 1.0 / 3.0) * 2.0)),
+		"locomotion": loco, "sociabilite": 0.3, "temperament": 0.5 if regime == "carnivore" else 0.25, "activite": activite,
+		# (la vitesse du jeu, 45 + 15 × vitesse_rel pixels par seconde, d'après la vitesse de pointe de la V2, en mètres par seconde)
+		"vitesse_rel": snappedf(clampf(2.0 + 2.2 * float(a.get("vitesse_max", 1.0)), 1.5, 8.0), 0.01),
+		"perception": snappedf(clampf((float(a.get("yeux", 0.5)) + float(a.get("oreilles", 0.3))) / 1.2, 0.1, 1.0), 0.01),
+		"corps": corps(f, str(l.get("famille", "")), regime), "diete": diete, "v2": {"lignee": int(l.get("id", 0)), "famille": str(l.get("famille", "")), "phrase": str(f.get("phrase", ""))},
+	}
+	# ses effectifs : par biome de Lisière, la somme de ses zones
+	var par := {}
+	var zs: Array = l.get("zones", [])
+	for i in mini(zs.size(), biome_zone.size()):
+		par[biome_zone[i]] = float(par.get(biome_zone[i], 0.0)) + float(zs[i])
+	var pops := []
+	for b in par:
+		if float(par[b]) >= 1.0:
+			pops.append({"biome": b, "effectif": int(round(float(par[b])))})
+	var ep := str(l.get("epithete", f.get("epithete", "")))
+	return {"id": "v2-%d" % int(l.get("id", 0)), "nom": ("%s %s" % [str(l.get("nom", "?")), ep]).strip_edges(), "eteint": null, "statut": "stable",
+		"plan": plan, "populations": pops, "phenotypes": []}
+
+
+# --- le plan de corps, d'après le graphe anatomique (ce que dessine scripts/bestiaire.gd) ---
+
+static func corps(f: Dictionary, famille: String, regime: String) -> Dictionary:
+	var a: Dictionary = f.get("anatomie", {})
+	var gr: Dictionary = a.get("graphe", {}).get("adulte", {})
+	var noeuds: Array = gr.get("noeuds", [])
+	var membres := 0
+	var long_m := 0.0
+	for n in noeuds:
+		if str(n.get("type", "")) == "membre":
+			membres += 1
+			long_m += float(n.get("longueur_m", 0.0))
+	var forme := "serpent" if membres <= 1 else "bipede" if membres <= 3 else "quadrupede" if membres <= 5 else "hexapode"
+	var pattes: int = {"serpent": 0, "bipede": 2, "quadrupede": 4, "hexapode": 6}[forme]
+	var L := maxf(float(gr.get("longueur_m", 0.1)), 0.001)
+	var masse := maxf(float(a.get("masse_kg", 1.0)), 0.001)
+	# la longueur du corps, rapportée à sa masse (un corps allongé, ou trapu) ; la hauteur des pattes, rapportée au corps
+	var allonge := L / pow(masse / 1000.0, 1.0 / 3.0)
+	var long_ := clampf((allonge - 1.0) / 2.0, 0.25, 0.95)
+	var haut := 0.0 if forme == "serpent" else clampf((long_m / maxf(membres, 1)) / L * 1.1, 0.2, 0.9)
+	var segments := int(gr.get("segments", 2))
+	# la couleur : sa famille, puis son pigment (un contraste sous 1 : un camouflage, plus terne et plus vert ; au-dessus : une
+	# couleur vive, plus chaude) ; une toxine vive se voit en bandes
+	var contraste := float(a.get("contraste", 1.0))
+	var robe: Array = ROBES.get(famille, [140, 120, 96]).duplicate()
+	var vers: Array = [104, 114, 82] if contraste < 1.0 else [196, 118, 58]
+	var k := clampf(absf(contraste - 1.0) * 2.5, 0.0, 0.8)
+	for i in 3:
+		robe[i] = int(round(lerpf(float(robe[i]), float(vers[i]), k)))
+	var sombre := [int(robe[0] * 0.62), int(robe[1] * 0.62), int(robe[2] * 0.62)]
+	var ventre := [mini(255, int(robe[0] * 1.32)), mini(255, int(robe[1] * 1.3)), mini(255, int(robe[2] * 1.28))]
+	var motif := "bandes" if (contraste > 1.05 or float(a.get("toxine", 0.0)) > 0.2) else "taches" if contraste < 0.95 else "uni"
+	return {
+		"forme": forme, "pattes": pattes, "long": snappedf(long_, 0.01), "haut": snappedf(haut, 0.01),
+		"cou": 0.3, "tete": 0.4, "museau": 0.55 if regime == "carnivore" else 0.4,
+		"oreilles": snappedf(clampf(float(a.get("oreilles", 0.3)), 0.05, 1.0), 0.01), "queue": snappedf(clampf(0.3 + 0.1 * (segments - 2), 0.1, 0.7), 0.01),
+		"cornes": 0, "crete": 0, "ailes": 0, "carapace": snappedf(float(a.get("carapace", 0.0)), 0.01), "antennes": 0,
+		"motif": motif, "organes": [], "couleurs": {"robe": robe, "sombre": sombre, "ventre": ventre, "oeil": [36, 30, 26]},
+	}
+
+
+# --- la carte : les zones de la V2 en parcelles (donnees/carte.json, outils/carte.js), le nord en haut, la mer autour ---
+
+static func carte(inst: Dictionary, biome_zone: Array) -> Dictionary:
+	var c: Dictionary = inst.get("carte", {})
+	var larg := int(c.get("larg", 8))
+	var haut := int(c.get("haut", 5))
+	var cote := 16000.0
+	var parcelles := []
+	var id_de := func(x: int, y: int) -> String:
+		if x < 0 or y < 0 or x >= larg or y >= haut:
+			return "%s~%d,%d" % [MER, x, y]
+		return "z%d" % (y * larg + x)
+	for y in range(-1, haut + 1):
+		for x in range(-1, larg + 1):
+			var id: String = id_de.call(x, y)
+			var dedans := x >= 0 and y >= 0 and x < larg and y < haut
+			var p := {"id": id, "type": MER, "x": (x - (larg - 1) / 2.0) * cote, "y": ((haut - 1) / 2.0 - y) * cote, "voisines": []}
+			if dedans:
+				var z: Dictionary = c.get("zones", [])[y * larg + x]
+				p["type"] = biome_zone[y * larg + x]
+				# (le relief : la V2 dit l'altitude de chaque zone ; une falaise de mille mètres a ses parois et ses cols)
+				if p["type"] != "grotte":
+					p["haut"] = snappedf(smoothstep(350.0, 1300.0, float(z.get("altitude_m", 0.0))) * 0.9, 0.001)
+			else:
+				p["bord"] = true
+			for dy in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					var vx: int = x + dx
+					var vy: int = y + dy
+					if (dx == 0 and dy == 0) or vx < -1 or vy < -1 or vx > larg or vy > haut:
+						continue
+					p["voisines"].append(id_de.call(vx, vy))
+			parcelles.append(p)
+	return {"v": 1, "monde": "orvane-v2", "graine": int(inst.get("graine", 0)), "cote": cote, "parcelles": parcelles}
+
+
+# --- ce qui remonte : les bêtes prises, en pressions V2 (CONTRAT.md, « Les pressions ») ---
+
+# evenements : ce que le kit a compté (Orvane._evenements) ; rend le message V2 (pressions vide : rien à renvoyer)
+static func pressions(evenements: Array, inst: Dictionary) -> Dictionary:
+	var par := {}
+	for e in evenements:
+		var action := str(e.get("action", ""))
+		var taxon := str(e.get("taxon", ""))
+		var parcelle := str(e.get("parcelle", ""))
+		if not (action in ["prelevement", "capture"]) or not taxon.begins_with("v2-") or not parcelle.begins_with("z"):
+			continue
+		var lignee := int(taxon.substr(3))
+		var zone := int(parcelle.substr(1))
+		var cle := "%d:%d:%s" % [lignee, zone, action]
+		par[cle] = {"lignee": lignee, "zone": zone, "n": float(par.get(cle, {}).get("n", 0.0)) + float(e.get("n", 0.0)), "raison": "chasse" if action == "prelevement" else "capture"}
+	var out := []
+	for k in par:
+		var p: Dictionary = par[k]
+		var effectif := 0.0
+		for l in inst.get("lignees", []):
+			if int(l.get("id", -1)) == int(p["lignee"]):
+				var zs: Array = l.get("zones", [])
+				if int(p["zone"]) < zs.size():
+					effectif = float(zs[int(p["zone"])])
+		if effectif <= 0.0:
+			continue
+		out.append({"type": "prelevement", "lignee": p["lignee"], "zone": p["zone"], "part": minf(1.0, float(p["n"]) / effectif), "raison": p["raison"]})
+	return {"contrat": CONTRAT, "cycle": int(inst.get("cycle", 0)), "jeu": "lisiere", "pressions": out}
+
+
+# les pressions gardées sur l'appareil (la V2 n'a pas encore de serveur qui les reçoive) : on ajoute un message
+static func garder(message: Dictionary) -> int:
+	if message.get("pressions", []).is_empty():
+		return garde().size()
+	var tout := garde()
+	tout.append(message)
+	var f := FileAccess.open(PRESSIONS, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"contrat": CONTRAT, "messages": tout}))
+	return tout.size()
+
+
+static func garde() -> Array:
+	if not FileAccess.file_exists(PRESSIONS):
+		return []
+	var d = JSON.parse_string(FileAccess.get_file_as_string(PRESSIONS))
+	return d.get("messages", []) if typeof(d) == TYPE_DICTIONARY and typeof(d.get("messages")) == TYPE_ARRAY else []
