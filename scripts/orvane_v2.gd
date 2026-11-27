@@ -250,6 +250,11 @@ static func carte(inst: Dictionary, biome_zone: Array) -> Dictionary:
 					var vy: int = y + dy
 					if (dx == 0 and dy == 0) or vx < -1 or vy < -1 or vx > larg or vy > haut:
 						continue
+					# (deux terres qui ne se touchent que par un coin, la mer des deux côtés, ne se relient pas : la V2 ne passe
+					# d'une zone qu'à ses quatre voisines, et un détroit en diagonale sépare encore une île)
+					if dx != 0 and dy != 0 and dedans and par_case.has(Vector2i(vx, vy)) \
+							and not par_case.has(Vector2i(x + dx, y)) and not par_case.has(Vector2i(x, y + dy)):
+						continue
 					p["voisines"].append(id_de.call(vx, vy))
 			parcelles.append(p)
 	return {"v": 1, "monde": "orvane-v2", "graine": int(inst.get("graine", 0)), "cote": cote, "parcelles": parcelles}
