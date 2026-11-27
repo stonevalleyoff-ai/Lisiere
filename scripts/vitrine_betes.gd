@@ -9,6 +9,7 @@ extends Node
 # --figees : chaque bête reste à sa place, tournée vers la droite ; --decor : on garde les arbres et les rochers du lieu.
 # --defile pas|course : chaque bête marche (ou court) droit vers la droite, sans s'arrêter, pour regarder son allure ;
 # --id a,b : ces lignées seulement ; avec une seule et --defile, la caméra la suit ; --zoom 2.5 : de plus près.
+# --v2 : les bêtes du monde de la graine 1 d'Orvane V2 (scripts/orvane_v2.gd), au lieu de celles du monde d'Orvane.
 
 var jeu
 var lieu := "foret"
@@ -89,6 +90,10 @@ func _heure() -> float:
 func _lancer() -> void:
 	jeu.donnees.hors_ligne_force = not ("--en-ligne" in OS.get_cmdline_user_args())
 	await jeu.donnees.charger_index()
+	if "--v2" in OS.get_cmdline_user_args() and not jeu.donnees.entrer_v2():
+		print("la vitrine du bestiaire : le monde de la graine 1 ne se lit pas")
+		get_tree().quit(1)
+		return
 	await jeu._commencer(lieu)
 	if not jeu.en_partie:
 		print("la vitrine du bestiaire : le lieu « %s » ne se joue pas" % lieu)
@@ -141,6 +146,11 @@ func _lancer() -> void:
 				# (une seule, qu'on regarde marcher : au milieu, la veilleuse cachée, la caméra sur elle)
 				p = jeu.joueur.position
 				jeu.joueur.visible = false
+			elif liste.size() == 1:
+				# (une seule, qu'on regarde de près : à côté de la veilleuse, pour l'échelle)
+				p = jeu.joueur.position + Vector2(maxf(60.0, vu.x * 0.12), 0.0)
+				cx = 0.5 + (p.x - jeu.joueur.position.x) / vu.x
+				cy = 0.5
 			var b = jeu._creer(e, "proie", p)
 			b.flair = 0.0
 			if defile != "":
@@ -153,7 +163,8 @@ func _lancer() -> void:
 			_places.append([b, p])
 			var plan: Dictionary = e["lignee"].get("plan", {})
 			var l := Label.new()
-			l.text = "%s · %s kg · %s%s" % [e["nom"], str(snappedf(float(e["masse"]), 0.1)), str(plan.get("corps", {}).get("forme", "?")),
+			var m_ := float(e["masse"])
+			l.text = "%s · %s · %s%s" % [e["nom"], ("%d g" % int(round(m_ * 1000.0))) if m_ < 1.0 else ("%s kg" % str(snappedf(m_, 0.1))), str(plan.get("corps", {}).get("forme", "?")),
 				" · chasseur" if str(plan.get("regime", "")) == "carnivore" else ""]
 			l.add_theme_font_size_override("font_size", 11)
 			l.add_theme_color_override("font_outline_color", Color(0, 0, 0))

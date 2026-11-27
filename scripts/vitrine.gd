@@ -9,6 +9,7 @@ extends Node
 # attend, tourne, puis va là où ça se passe (sous un arbre, dans l'eau, près de l'arbre frappé, contre les flammes).
 #   --image <chemin> --a 0.3,0.6,0.9   écrit <chemin>_1.png, _2.png… à ces moments (en fractions de la durée)
 #   --ouvert   le lieu sans bord (MONDE-OUVERT.md) : la veilleuse marche droit devant elle
+#   --v2       le monde de la graine 1 d'Orvane V2 (scripts/orvane_v2.gd) : ses bêtes ; avec --ouvert, sa carte
 #   --doigt    les boutons tactiles, comme sur un téléphone ; --carte : à la fin, la pause et la carte du carnet (et ses repères) ;
 #   --carte toute : tout dévoilé (les régions de terre du monde, ou tout le lieu), la carte seule, en plein écran, de loin ;
 #   --depuis x,y : d'où elle part ; --pont : au bord d'une rivière, elle pose un pont de fortune et le passe
@@ -145,6 +146,10 @@ func _ready() -> void:
 func _lancer() -> void:
 	jeu.donnees.hors_ligne_force = true
 	await jeu.donnees.charger_index()
+	if OS.get_cmdline_user_args().has("--v2") and not jeu.donnees.entrer_v2():
+		print("la vitrine : le monde de la graine 1 ne se lit pas")
+		get_tree().quit(1)
+		return
 	# (--graine 7 : le hasard part de là, et le lieu est le même d'une fois à l'autre — pour comparer deux recensements)
 	var i_gr := OS.get_cmdline_user_args().find("--graine")
 	if i_gr >= 0 and i_gr + 1 < OS.get_cmdline_user_args().size():
