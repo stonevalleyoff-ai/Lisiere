@@ -283,16 +283,26 @@ static func carte(inst: Dictionary, biome_zone: Array) -> Dictionary:
 	var zones: Array = c.get("zones", [])
 	for i in zones.size():
 		par_case[Vector2i(int(zones[i].get("x", 0)), int(zones[i].get("y", 0)))] = i
+	# (le contrat 1.3, le lot M d'Orvane V2 : une zone de mer gelée, la banquise, devient une parcelle où l'on marche)
+	var glaces := {}
+	for m in c.get("mers", []):
+		if str(m.get("habitat", "")) == "banquise":
+			glaces[Vector2i(int(m.get("x", 0)), int(m.get("y", 0)))] = true
+	var terre := func(x: int, y: int) -> bool: return par_case.has(Vector2i(x, y)) or glaces.has(Vector2i(x, y))
 	var id_de := func(x: int, y: int) -> String:
 		if par_case.has(Vector2i(x, y)):
 			return "z%d" % int(zones[par_case[Vector2i(x, y)]].get("id", par_case[Vector2i(x, y)]))
+		if glaces.has(Vector2i(x, y)):
+			return "banquise~%d,%d" % [x, y]
 		return "%s~%d,%d" % [MER, x, y]
 	for y in range(-1, haut + 1):
 		for x in range(-1, larg + 1):
 			var id: String = id_de.call(x, y)
-			var dedans := par_case.has(Vector2i(x, y))
+			var dedans: bool = terre.call(x, y)
 			var p := {"id": id, "type": MER, "x": (x - (larg - 1) / 2.0) * cote, "y": ((haut - 1) / 2.0 - y) * cote, "voisines": []}
-			if dedans:
+			if glaces.has(Vector2i(x, y)):
+				p["type"] = "banquise"
+			elif dedans:
 				var i: int = par_case[Vector2i(x, y)]
 				var z: Dictionary = zones[i]
 				p["type"] = biome_zone[i]
@@ -309,8 +319,8 @@ static func carte(inst: Dictionary, biome_zone: Array) -> Dictionary:
 						continue
 					# (deux terres qui ne se touchent que par un coin, la mer des deux côtés, ne se relient pas : la V2 ne passe
 					# d'une zone qu'à ses quatre voisines, et un détroit en diagonale sépare encore une île)
-					if dx != 0 and dy != 0 and dedans and par_case.has(Vector2i(vx, vy)) \
-							and not par_case.has(Vector2i(x + dx, y)) and not par_case.has(Vector2i(x, y + dy)):
+					if dx != 0 and dy != 0 and dedans and terre.call(vx, vy) \
+							and not terre.call(x + dx, y) and not terre.call(x, y + dy):
 						continue
 					p["voisines"].append(id_de.call(vx, vy))
 			parcelles.append(p)
