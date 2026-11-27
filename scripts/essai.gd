@@ -2141,12 +2141,12 @@ func _le_monde_v2() -> void:
 		"au retour au titre, on relit le monde d'Orvane")
 
 
-# le continent de la graine 1 (le lot G d'Orvane V2, le contrat 1.1) : sa mer, ses îles, ses habitats du climat, et une partie
+# le continent de la graine 1 (le lot H d'Orvane V2, le contrat 1.2) : sa mer, ses îles, ses habitats du climat, et une partie
 func _le_continent_v2() -> void:
-	print("Le continent de la graine 1 (Orvane V2, le lot G)")
+	print("Le continent de la graine 1 (Orvane V2, le lot H)")
 	var V2 := load("res://scripts/orvane_v2.gd")
 	var chemin: String = jeu.donnees.chemin_v2("ouvert:v2-continent-1")
-	# (sa copie vient des séries du lot G d'Orvane V2 : outils/orvane-v2.js --serie resultats/lot-g --nom continent-1 ; sans elle, le
+	# (sa copie vient des séries du lot H d'Orvane V2 : outils/orvane-v2.js --serie resultats/lot-h --nom continent-1 ; sans elle, le
 	# titre ne la propose pas, et il n'y a rien à vérifier)
 	if not FileAccess.file_exists(chemin):
 		print("  (pas encore de copie du continent : %s)" % chemin)

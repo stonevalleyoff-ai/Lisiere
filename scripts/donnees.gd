@@ -9,7 +9,7 @@ extends RefCounted
 const SECOURS := "res://donnees/"
 const OrvaneV2 := preload("res://scripts/orvane_v2.gd")
 # les mondes d'Orvane V2 (scripts/orvane_v2.gd, outils/orvane-v2.js) : leurs copies dans le jeu. Le monde de la graine 1 (le lot E :
-# 40 zones, quatre lignées), et le continent de la graine 1 (le lot G : environ 200 zones, la mer, les habitats du climat)
+# 40 zones, quatre lignées), et le continent de la graine 1 (le lot H : environ 200 zones, la mer, les habitats du climat, les plantes de son herbier)
 const V2_GRAINE_1 := "res://donnees/orvane-v2/graine-1.json"
 const V2_MONDES := [
 	{"id": "ouvert:v2-graine-1", "chemin": "res://donnees/orvane-v2/graine-1.json"},

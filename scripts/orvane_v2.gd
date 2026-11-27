@@ -109,6 +109,9 @@ static func traduire(inst: Dictionary, index_v1: Dictionary) -> Dictionary:
 # forme est celle de la v1 dont elles descendent, que Lisière sait dessiner (scripts/flore.gd) ; leur stade, celui de leur plus grande
 # zone. Un monde sans herbier (1.0, 1.1) n'en donne pas : le jeu prend alors les plantes de sa copie de la v1.
 const POIDS_PORT := {"arbre": 1.0, "buisson": 0.6, "herbe": 0.5, "roseau": 0.6, "lichen": 0.1, "succulente": 0.25, "champignon": 0.1}
+# les formes de la v1 que Lisière ne dessine pas encore : la plus proche qu'il dessine (les hautes herbes de la savane, la grande herbe ;
+# la sphaigne des tourbières, la mousse). La forme d'Orvane reste dans « v2 ».
+const FORME_LISIERE := {"hautes_herbes": "grande_herbe", "sphaigne": "mousse"}
 static func herbiers(inst: Dictionary, biome_zone: Array) -> Dictionary:
 	var H = inst.get("herbier")
 	if typeof(H) != TYPE_DICTIONARY:
@@ -149,10 +152,11 @@ static func herbiers(inst: Dictionary, biome_zone: Array) -> Dictionary:
 			if part < 0.0005:
 				continue
 			var stade: String = d[id]["stade"]
-			plantes["v2-plante-%d" % id] = {"nom": str(lg.get("nom", "")), "forme": str(lg.get("forme", lg.get("port", "herbe"))), "port": str(lg.get("port", "herbe")),
+			var forme := str(lg.get("forme", lg.get("port", "herbe")))
+			plantes["v2-plante-%d" % id] = {"nom": str(lg.get("nom", "")), "forme": str(FORME_LISIERE.get(forme, forme)), "port": str(lg.get("port", "herbe")),
 				"hauteur_m": float(lg.get("hauteur_m", 1.0)), "part": snappedf(part, 0.0001), "stade": stade,
 				"feuillage": snappedf(1.0 - float(lg.get("caduc", 0.0)), 0.01) if stade == "dormance" else 1.0, "caracteres": lg.get("caracteres", []),
-				"v2": {"lignee": id, "defense": float(lg.get("defense", 0.0))}}
+				"v2": {"lignee": id, "forme": forme, "defense": float(lg.get("defense", 0.0))}}
 		out[b] = {"plantes": plantes}
 	return out
 
