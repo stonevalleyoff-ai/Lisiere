@@ -139,7 +139,7 @@ func en_cours() -> bool:
 # ce que la pause en dit ("" : rien à dire)
 func texte() -> String:
 	if jeu != null and jeu.donnees.v2_actif:
-		return "Le monde de la graine 1 n'a pas encore de serveur : ce que tu y chasses est gardé sur l'appareil, en pressions pour Orvane V2."
+		return "%s n'a pas encore de serveur : ce que tu y chasses est gardé sur l'appareil, en pressions pour Orvane V2." % jeu.donnees.nom_monde()
 	if not permis():
 		return ""
 	var att: int = Orvane.lots_en_attente()

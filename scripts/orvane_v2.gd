@@ -20,7 +20,12 @@ extends RefCounted
 #   var m := OrvaneV2.traduire(instantane, index_v1)    # { index, lieux : { biome : lieu }, carte, zones : [biome par zone] }
 
 const CONTRAT := "orvane-v2/1.0"
-const HABITATS := {"plaine": "prairie", "foret": "foret", "falaise": "lande", "marais": "marais", "grotte": "grotte"}
+# les habitats de la V2 et les biomes de Lisière : les cinq du contrat 1.0, puis ceux du contrat 1.1 (le continent du lot G, que lit le
+# climat) ; un habitat inconnu (une version mineure à venir) devient une prairie
+const HABITATS := {"plaine": "prairie", "foret": "foret", "falaise": "lande", "marais": "marais", "grotte": "grotte",
+	"prairie": "prairie", "taiga": "taiga", "jungle": "jungle", "savane": "savane", "steppe": "steppe", "toundra": "toundra", "desert": "desert",
+	"desert-froid": "desert-froid", "maquis": "maquis", "lande": "lande", "montagne": "montagne", "sommets": "sommets", "glacier": "banquise",
+	"mangrove": "mangrove", "cote": "cote"}
 const MER := "large"
 # la plus petite bête qu'on montre dans ce monde (le kilogramme) : la V2 est faite de petites bêtes (ses rampeurs pèsent 40 g et
 # comptent des milliards) ; le monde d'Orvane v1 n'en montre aucune sous 200 g
@@ -99,8 +104,10 @@ static func traduire(inst: Dictionary, index_v1: Dictionary) -> Dictionary:
 	return {"index": index, "lieux": lieux, "carte": carte(inst, biome_zone), "zones": biome_zone, "instantane": inst}
 
 
+# (le continent du contrat 1.1, le lot G d'Orvane V2 : une carte qui a sa mer)
 static func nom(inst: Dictionary) -> String:
-	return "Le monde de la graine %d" % int(inst.get("graine", 0))
+	var continent: bool = not inst.get("carte", {}).get("mer", []).is_empty()
+	return ("Le continent de la graine %d" if continent else "Le monde de la graine %d") % int(inst.get("graine", 0))
 
 
 # --- une lignée, en taxon ---
@@ -213,18 +220,25 @@ static func carte(inst: Dictionary, biome_zone: Array) -> Dictionary:
 	var haut := int(c.get("haut", 5))
 	var cote := 16000.0
 	var parcelles := []
+	# (chaque zone à sa case : la grille du contrat 1.0 était pleine ; le continent du contrat 1.1 a sa mer, ses îles : une case sans
+	# zone est de la mer)
+	var par_case := {}
+	var zones: Array = c.get("zones", [])
+	for i in zones.size():
+		par_case[Vector2i(int(zones[i].get("x", 0)), int(zones[i].get("y", 0)))] = i
 	var id_de := func(x: int, y: int) -> String:
-		if x < 0 or y < 0 or x >= larg or y >= haut:
-			return "%s~%d,%d" % [MER, x, y]
-		return "z%d" % (y * larg + x)
+		if par_case.has(Vector2i(x, y)):
+			return "z%d" % int(zones[par_case[Vector2i(x, y)]].get("id", par_case[Vector2i(x, y)]))
+		return "%s~%d,%d" % [MER, x, y]
 	for y in range(-1, haut + 1):
 		for x in range(-1, larg + 1):
 			var id: String = id_de.call(x, y)
-			var dedans := x >= 0 and y >= 0 and x < larg and y < haut
+			var dedans := par_case.has(Vector2i(x, y))
 			var p := {"id": id, "type": MER, "x": (x - (larg - 1) / 2.0) * cote, "y": ((haut - 1) / 2.0 - y) * cote, "voisines": []}
 			if dedans:
-				var z: Dictionary = c.get("zones", [])[y * larg + x]
-				p["type"] = biome_zone[y * larg + x]
+				var i: int = par_case[Vector2i(x, y)]
+				var z: Dictionary = zones[i]
+				p["type"] = biome_zone[i]
 				# (le relief : la V2 dit l'altitude de chaque zone ; une falaise de mille mètres a ses parois et ses cols)
 				if p["type"] != "grotte":
 					p["haut"] = snappedf(smoothstep(350.0, 1300.0, float(z.get("altitude_m", 0.0))) * 0.9, 0.001)

@@ -99,7 +99,7 @@ static func photo(jeu) -> Dictionary:
 		"quand": int(Time.get_unix_time_from_system()),
 		"biome": jeu.biome,
 		"nom": jeu.donnees.nom_monde() if jeu.ouvert else str(jeu.biome_info.get("nom", jeu.biome)),
-		"monde_v2": jeu.donnees.v2_actif,
+		"monde_v2": jeu.donnees.v2_actif, "monde_v2_chemin": jeu.donnees.v2_chemin,
 		"graine": jeu.graine,
 		"horloge": snappedf(jeu.horloge, 0.01),
 		"jour": jeu.jour,

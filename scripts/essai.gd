@@ -104,6 +104,7 @@ func _lancer() -> void:
 				_le_dessin_de_la_flore()
 			"v2":
 				await _le_monde_v2()
+				await _le_continent_v2()
 			_:
 				await _la_cueillette_nourriciere()
 				await _les_retouches()
@@ -664,6 +665,7 @@ func _lancer() -> void:
 	await _le_collet_de_la_noire()
 	await _la_noire_reunie()
 	await _le_monde_v2()
+	await _le_continent_v2()
 	await _conclure()
 
 
@@ -2137,6 +2139,66 @@ func _le_monde_v2() -> void:
 	await jeu.donnees.charger_index()
 	verif(not jeu.donnees.v2_actif and str(jeu.donnees.index.get("monde", {}).get("id", "")) == "orvane" and jeu.donnees.carte_v2() == null,
 		"au retour au titre, on relit le monde d'Orvane")
+
+
+# le continent de la graine 1 (le lot G d'Orvane V2, le contrat 1.1) : sa mer, ses îles, ses habitats du climat, et une partie
+func _le_continent_v2() -> void:
+	print("Le continent de la graine 1 (Orvane V2, le lot G)")
+	var V2 := load("res://scripts/orvane_v2.gd")
+	var chemin: String = jeu.donnees.chemin_v2("ouvert:v2-continent-1")
+	# (sa copie vient des séries du lot G d'Orvane V2 : outils/orvane-v2.js --serie resultats/lot-g --nom continent-1 ; sans elle, le
+	# titre ne la propose pas, et il n'y a rien à vérifier)
+	if not FileAccess.file_exists(chemin):
+		print("  (pas encore de copie du continent : %s)" % chemin)
+		return
+	var inst: Dictionary = V2.lire(chemin)
+	if inst.is_empty():
+		verif(false, "sa copie se lit (%s)" % chemin)
+		return
+	var c: Dictionary = inst["carte"]
+	var nz: int = c["zones"].size()
+	var cases: int = (int(c["larg"]) + 2) * (int(c["haut"]) + 2)
+	verif(str(inst["contrat"]).begins_with("orvane-v2/1.") and nz >= 150 and not c.get("mer", []).is_empty(),
+		"sa copie se lit, au contrat %s : %d lignées, %d zones de terre, %d cases de mer, au cycle %d" % [str(inst["contrat"]), inst["lignees"].size(), nz, c.get("mer", []).size(), int(inst.get("cycle", 0))])
+	var m: Dictionary = V2.traduire(inst, jeu.donnees.index_secours())
+	var biomes_: Array = m["lieux"].keys()
+	biomes_.sort()
+	var mer_: int = m["carte"]["parcelles"].filter(func(p): return str(p["type"]) == V2.MER).size()
+	verif(m["carte"]["parcelles"].size() == cases and mer_ == cases - nz and biomes_.size() >= 6,
+		"traduit : les habitats du climat en %d biomes de Lisière (%s) ; %d parcelles, dont %d de mer (le bord et les mers du continent)" % [biomes_.size(), ", ".join(PackedStringArray(biomes_)), m["carte"]["parcelles"].size(), mer_])
+	verif(jeu._lieux_du_titre().any(func(x): return str(x["id"]) == "ouvert:v2-continent-1" and str(x["nom"]) == "Le continent de la graine 1"), "l'écran-titre propose « Le continent de la graine 1 »")
+	verif(jeu.donnees.entrer_v2(chemin), "on y entre")
+	await jeu._commencer("prairie", {}, true)
+	var C = jeu.carte
+	var reg: Dictionary = C.regions[C.depart] if C != null else {}
+	verif(jeu.en_partie and jeu.ouvert and C != null and C.regions.size() == cases and not reg.get("eau", true) and jeu.biome == str(reg.get("type", "")),
+		"la partie commence sur le continent, dans la région de terre la plus proche du centre (%s, %s), sur une carte de %d parcelles" % [str(reg.get("id", "?")), str(reg.get("type", "?")), C.regions.size() if C != null else 0])
+	# des terres que la mer sépare : les régions de terre, reliées par leurs voisines de terre
+	var vu := {}
+	var terres := 0
+	for k in C.regions.size():
+		if C.regions[k]["eau"] or vu.has(k):
+			continue
+		terres += 1
+		var pile := [k]
+		vu[k] = true
+		while not pile.is_empty():
+			var i: int = pile.pop_back()
+			for w in C.regions[i]["voisines"]:
+				if not C.regions[w]["eau"] and not vu.has(w):
+					vu[w] = true
+					pile.append(w)
+	var hautes: int = C.regions.filter(func(r): return float(r["haut"]) > 0.3).size()
+	verif(terres >= 2 and hautes >= 1, "la mer sépare %d terres (le continent et ses îles) ; le relief suit l'altitude des zones (%d régions hautes : les chaînes)" % [terres, hautes])
+	var F: Dictionary = jeu.faune
+	verif(not F["proies_jour"].is_empty(), "la faune du départ (%s) : %d proies le jour, %d chasseurs la nuit" % [jeu.biome, F["proies_jour"].size(), F["chasseurs_nuit"].size()])
+	var gardee: Dictionary = JSON.parse_string(JSON.stringify(load("res://scripts/partie_gardee.gd").photo(jeu)))
+	verif(bool(gardee.get("monde_v2", false)) and str(gardee.get("monde_v2_chemin", "")) == chemin and str(gardee.get("nom", "")) == "Le continent de la graine 1",
+		"la partie gardée sait sur quel monde V2 elle est (« %s »)" % str(gardee.get("nom", "")))
+	Orvane.oublier()
+	jeu._vider()
+	await jeu.donnees.charger_index()
+	verif(not jeu.donnees.v2_actif and jeu.donnees.v2_chemin == "", "au retour au titre, on relit le monde d'Orvane")
 
 
 func _conclure() -> void:
@@ -4187,9 +4249,10 @@ func _lieu_sans_bord() -> void:
 	var propose: Array = jeu._lieux_du_titre()
 	verif(jeu.ui._portail_b != null and jeu.ui._portail_b.get_parent() == jeu.ui._ligne_compte and jeu.R.PORTAIL == "https://stonevalleyoff-ai.github.io/",
 		"l'écran-titre a son « Retour au portail », à côté du compte et du tableau des scores")
-	verif(propose.size() == 2 and str(propose[0]["id"]) == "ouvert:monde" and str(propose[1]["id"]) == "ouvert:v2-graine-1" and jeu.donnees.lieux().size() > 1,
-		"l'écran-titre ne propose que « %s » (%s) et « %s » (le monde d'Orvane V2) : plus les lieux d'un seul biome (%d se liraient)" % [propose[0]["nom"] if propose.size() > 0 else "?",
-		propose[0]["detail"] if propose.size() > 0 else "?", propose[1]["nom"] if propose.size() > 1 else "?", jeu.donnees.lieux().size()])
+	var v2s: Array = jeu.donnees.entrees_v2()
+	verif(propose.size() == 1 + v2s.size() and v2s.size() >= 1 and str(propose[0]["id"]) == "ouvert:monde" and propose.slice(1).all(func(x): return str(x["id"]).begins_with("ouvert:v2-")) and jeu.donnees.lieux().size() > 1,
+		"l'écran-titre ne propose que « %s » (%s) et les mondes d'Orvane V2 (%s) : plus les lieux d'un seul biome (%d se liraient)" % [propose[0]["nom"] if propose.size() > 0 else "?",
+		propose[0]["detail"] if propose.size() > 0 else "?", ", ".join(PackedStringArray(propose.slice(1).map(func(x): return "« %s »" % x["nom"]))), jeu.donnees.lieux().size()])
 	await jeu._commencer("prairie", {}, true)
 	var W = jeu.monde
 	var jo = jeu.joueur

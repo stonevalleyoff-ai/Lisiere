@@ -8,8 +8,13 @@ extends RefCounted
 
 const SECOURS := "res://donnees/"
 const OrvaneV2 := preload("res://scripts/orvane_v2.gd")
-# le monde de la graine 1 d'Orvane V2 (scripts/orvane_v2.gd, outils/orvane-v2.js) : sa copie dans le jeu
+# les mondes d'Orvane V2 (scripts/orvane_v2.gd, outils/orvane-v2.js) : leurs copies dans le jeu. Le monde de la graine 1 (le lot E :
+# 40 zones, quatre lignées), et le continent de la graine 1 (le lot G : environ 200 zones, la mer, les habitats du climat)
 const V2_GRAINE_1 := "res://donnees/orvane-v2/graine-1.json"
+const V2_MONDES := [
+	{"id": "ouvert:v2-graine-1", "chemin": "res://donnees/orvane-v2/graine-1.json"},
+	{"id": "ouvert:v2-continent-1", "chemin": "res://donnees/orvane-v2/continent-1.json"},
+]
 const TERRE := ["marche", "course", "saut", "fouissage", "grimpe", "reptation"]
 # la mémoire forcée, pour essayer à la main tant que le monde publié n'en porte pas (-- --memoire <nom>, ?memoire=<nom>) : ce
 # que chaque population du lieu aurait appris. Elle ne touche que ce qu'on lit ; une partie jouée ainsi n'envoie rien.
@@ -37,6 +42,7 @@ var _secours: Dictionary = {}
 # le monde d'Orvane V2, traduit (scripts/orvane_v2.gd) : { index, lieux, carte, zones, instantane } ; v2_actif : c'est lui qu'on joue
 var v2: Dictionary = {}
 var v2_actif := false
+var v2_chemin := ""   # la copie du monde V2 qu'on joue
 
 
 func charger_index() -> Dictionary:
@@ -58,6 +64,7 @@ func entrer_v2(chemin: String = V2_GRAINE_1) -> bool:
 	if inst.is_empty():
 		return false
 	v2 = OrvaneV2.traduire(inst, index_secours())
+	v2_chemin = chemin
 	index = v2["index"]
 	en_ligne = false
 	v2_actif = true
@@ -67,15 +74,38 @@ func entrer_v2(chemin: String = V2_GRAINE_1) -> bool:
 func quitter_v2() -> void:
 	v2 = {}
 	v2_actif = false
+	v2_chemin = ""
 
 
-# ce qu'on propose à l'écran-titre pour la V2 ({} : sa copie manque, ou ne suit pas le contrat)
-func entree_v2() -> Dictionary:
-	var inst := OrvaneV2.lire(V2_GRAINE_1)
+# ce qu'on propose à l'écran-titre pour la V2 : un monde ({} : sa copie manque, ou ne suit pas le contrat), ou tous
+func entree_v2(m: Dictionary = {}) -> Dictionary:
+	if m.is_empty():
+		m = V2_MONDES[0]
+	var inst := OrvaneV2.lire(str(m["chemin"]))
 	if inst.is_empty():
 		return {}
-	return {"id": "ouvert:v2-graine-1", "nom": OrvaneV2.nom(inst), "lignees": inst.get("lignees", []).size(),
-		"detail": "Orvane V2, au cycle %d : des bêtes nées d'un génome qui construit leur corps" % int(inst.get("cycle", 0))}
+	var zones: int = inst.get("carte", {}).get("zones", []).size()
+	var detail := "Orvane V2, au cycle %d : des bêtes nées d'un génome qui construit leur corps" % int(inst.get("cycle", 0))
+	if not inst.get("carte", {}).get("mer", []).is_empty():
+		detail = "Orvane V2, au cycle %d : un continent de %d régions, du chaud au froid, la mer autour" % [int(inst.get("cycle", 0)), zones]
+	return {"id": str(m["id"]), "nom": OrvaneV2.nom(inst), "lignees": inst.get("lignees", []).size(), "detail": detail}
+
+
+func entrees_v2() -> Array:
+	var out := []
+	for m in V2_MONDES:
+		var e := entree_v2(m)
+		if not e.is_empty():
+			out.append(e)
+	return out
+
+
+# la copie d'un monde V2, d'après son entrée de l'écran-titre ("" : ce n'en est pas un)
+func chemin_v2(id: String) -> String:
+	for m in V2_MONDES:
+		if str(m["id"]) == id:
+			return str(m["chemin"])
+	return ""
 
 
 func nom_monde() -> String:
