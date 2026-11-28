@@ -166,6 +166,7 @@ Le second choix de l'écran-titre. **Orvane V2** est le prototype du monde suiva
   - `node outils/orvane-v2.js` la refait depuis un dépôt Fourretout posé à côté (`../Fourretout/orvane-v2`).
   - L'outil la met au contrat et la valide avec le `contrat.js` de la V2. Un instantané qui n'est pas au contrat n'est pas copié.
   - `--depuis`, `--graine` et `--serie` choisissent un autre monde.
+- **Le continent de la graine 1**, le troisième choix du titre : `donnees/orvane-v2/continent-1.json` (788 Ko), la graine 1 du lot M de la V2 au cycle 2 000 (contrat 1.3) : 190 zones de terre, ses mers et sa banquise, 17 habitats du climat, onze lignées (dont six des eaux), son herbier. `node outils/orvane-v2.js --serie resultats/lot-m --graine 1 --nom continent-1` la refait.
 - **Le traducteur** (`scripts/orvane_v2.gd`) fait de l'instantané ce que le jeu sait jouer : un index, des lieux, une carte.
   - Il ne lit qu'un contrat `orvane-v2/1.x`. Un autre contrat majeur retire le monde du titre, il ne le joue pas de travers.
   - Les deux mondes ne se mêlent pas : `scripts/donnees.gd` entre dans la V2 (`entrer_v2`) et en sort (`quitter_v2`, au retour au titre).
@@ -194,6 +195,7 @@ Ce que la V2 ne dit pas prend une valeur moyenne, la même pour toutes, et rien 
 
 **Ce que le traducteur choisit**, là où la V2 ne dit rien :
 - **Les plantes** : depuis le contrat 1.2 (le lot H de la V2), un monde V2 publie son **herbier**, des lignées de plantes qui évoluent. Le traducteur (`herbiers`) en fait l'herbier de chaque biome de Lisière : les plantes des zones qui deviennent ce biome ; leur place, pesée par leur port, devient leur part ; leur forme est celle de la v1 dont elles descendent, que `scripts/flore.gd` sait dessiner (deux formes de la v1 qu'il ne dessine pas encore prennent la plus proche : les hautes herbes, la grande herbe ; la sphaigne, la mousse) ; leur stade est celui de leur plus grande zone. Un monde sans herbier (1.0, 1.1) garde les plantes de la copie de la v1.
+- **Les eaux** : depuis le contrat 1.3 (le lot M de la V2), un monde V2 publie ses zones de mer et l'eau douce de chaque zone, et les bêtes et les plantes qui y vivent. Lisière ne joue pas encore dans l'eau : une zone de mer gelée, **la banquise**, devient une parcelle de banquise où l'on marche ; les autres restent la mer qu'on ne traverse pas. Les familles de l'eau (le brouteur d'algues, le chasseur, le fouilleur du fond) n'ont pas d'effectif à terre : elles n'entrent pas dans la faune d'un biome de terre.
 - **Le sol et le temps** de chaque biome sont ceux de la copie de la v1. La V2 ne publie pas de météo au format du kit.
 - **La plus petite bête montrée** pèse 30 g dans ce monde, contre 200 g dans celui d'Orvane v1 (`OrvaneV2.MASSE_MIN`). Sans cela, les rampeurs de la V2, des milliards de bêtes de 40 g, n'y seraient pas.
 - **Le reste du plan de la bête** a des valeurs moyennes, les mêmes pour toutes :
@@ -292,6 +294,7 @@ outils/film.sh /tmp/film -- --vitrine --heure jour         # la filmer image par
 outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu foret --sortie /tmp/planche   # le bestiaire d'un lieu, en une image, sans écran
 outils/godot.sh --path . -- --betes --lieu foret            # la vitrine du bestiaire : toutes les bêtes d'un lieu, dans le vrai jeu (--heure nuit, --image, --figees)
 node outils/orvane-v2.js                                   # refaire la copie du monde de la graine 1 (Orvane V2, depuis ../Fourretout/orvane-v2)
+node outils/orvane-v2.js --serie resultats/lot-m --graine 1 --nom continent-1   # refaire celle du continent (le lot M)
 outils/godot.sh --headless --path . -- --essai --seulement v2                     # l'essai du monde de la graine 1, seul
 outils/godot.sh --headless --path . --script outils/portraits_v2.gd -- /tmp/v2     # ses bêtes, dessinées, en PNG
 outils/godot.sh --path . -- --betes --v2 --lieu prairie --decor   # ses bêtes dans le vrai jeu (--id v2-3 --zoom 2.5 : une seule, de près) ; --vitrine --v2 : une scène

@@ -2141,12 +2141,12 @@ func _le_monde_v2() -> void:
 		"au retour au titre, on relit le monde d'Orvane")
 
 
-# le continent de la graine 1 (le lot H d'Orvane V2, le contrat 1.2) : sa mer, ses îles, ses habitats du climat, et une partie
+# le continent de la graine 1 (le lot M d'Orvane V2, le contrat 1.3) : sa mer et sa banquise, ses îles, ses habitats du climat, et une partie
 func _le_continent_v2() -> void:
-	print("Le continent de la graine 1 (Orvane V2, le lot H)")
+	print("Le continent de la graine 1 (Orvane V2, le lot M)")
 	var V2 := load("res://scripts/orvane_v2.gd")
 	var chemin: String = jeu.donnees.chemin_v2("ouvert:v2-continent-1")
-	# (sa copie vient des séries du lot H d'Orvane V2 : outils/orvane-v2.js --serie resultats/lot-h --nom continent-1 ; sans elle, le
+	# (sa copie vient des séries du lot M d'Orvane V2 : outils/orvane-v2.js --serie resultats/lot-m --nom continent-1 ; sans elle, le
 	# titre ne la propose pas, et il n'y a rien à vérifier)
 	if not FileAccess.file_exists(chemin):
 		print("  (pas encore de copie du continent : %s)" % chemin)
@@ -2164,8 +2164,11 @@ func _le_continent_v2() -> void:
 	var biomes_: Array = m["lieux"].keys()
 	biomes_.sort()
 	var mer_: int = m["carte"]["parcelles"].filter(func(p): return str(p["type"]) == V2.MER).size()
-	verif(m["carte"]["parcelles"].size() == cases and mer_ == cases - nz and biomes_.size() >= 6,
-		"traduit : les habitats du climat en %d biomes de Lisière (%s) ; %d parcelles, dont %d de mer (le bord et les mers du continent)" % [biomes_.size(), ", ".join(PackedStringArray(biomes_)), m["carte"]["parcelles"].size(), mer_])
+	# (le contrat 1.3, le lot M : une zone de mer gelée, la banquise, devient une parcelle de banquise, où l'on marche)
+	var glace_: int = m["carte"]["parcelles"].filter(func(p): return str(p["type"]) == "banquise" and str(p["id"]).begins_with("banquise~")).size()
+	var glaces_v2: int = c.get("mers", []).filter(func(x): return str(x.get("habitat", "")) == "banquise").size()
+	verif(m["carte"]["parcelles"].size() == cases and mer_ + glace_ == cases - nz and glace_ == glaces_v2 and biomes_.size() >= 6,
+		"traduit : les habitats du climat en %d biomes de Lisière (%s) ; %d parcelles, dont %d de mer (le bord et les mers du continent) et %d de banquise (ses zones de mer gelées)" % [biomes_.size(), ", ".join(PackedStringArray(biomes_)), m["carte"]["parcelles"].size(), mer_, glace_])
 	verif(jeu._lieux_du_titre().any(func(x): return str(x["id"]) == "ouvert:v2-continent-1" and str(x["nom"]) == "Le continent de la graine 1"), "l'écran-titre propose « Le continent de la graine 1 »")
 	verif(jeu.donnees.entrer_v2(chemin), "on y entre")
 	await jeu._commencer("prairie", {}, true)

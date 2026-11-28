@@ -3,7 +3,7 @@
 // contrat orvane-v2/1.0 et validé contre son schéma (orvane-v2/contrat.js). Le jeu le traduit lui-même (scripts/orvane_v2.gd).
 //   node outils/orvane-v2.js                                   la graine 1, depuis ../Fourretout/orvane-v2
 //   node outils/orvane-v2.js --depuis <dossier orvane-v2> --graine 1 --serie resultats/lot-e
-//   node outils/orvane-v2.js --serie resultats/lot-g --graine 1 --nom continent-1     le continent du lot G (contrat 1.1)
+//   node outils/orvane-v2.js --serie resultats/lot-m --graine 1 --nom continent-1     le continent du lot M (contrat 1.3)
 'use strict';
 const fs = require('fs'), path = require('path');
 const a = process.argv.slice(2), arg = (k, d) => { const i = a.indexOf(k); return i >= 0 && a[i + 1] != null ? a[i + 1] : d; };
