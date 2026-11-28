@@ -91,7 +91,7 @@ func clore() -> int:
 func clore_v2() -> int:
 	if jeu == null or not jeu.donnees.v2_actif:
 		return 0
-	var m: Dictionary = jeu.donnees.OrvaneV2.pressions(Orvane._evenements.values(), jeu.donnees.v2["instantane"])
+	var m: Dictionary = jeu.donnees.OrvaneV2.pressions(Orvane._evenements.values(), jeu.donnees.v2["instantane"], joueur())
 	jeu.donnees.OrvaneV2.garder(m)
 	Orvane.oublier()
 	return m["pressions"].size()

@@ -16,7 +16,9 @@ extends RefCounted
 #  - LA CARTE : les zones de la V2 (une grille) sont les parcelles du monde ouvert, le nord en haut, entourées de mer ; le relief
 #    suit leur altitude ;
 #  - CE QUI REMONTE : les bêtes prises par le joueur deviennent des pressions V2 (un prélèvement : une part d'une lignée dans une
-#    zone), gardées sur l'appareil : la V2 n'a pas encore de serveur qui les reçoive.
+#    zone), gardées sur l'appareil : la V2 n'a pas encore de serveur qui les reçoive. (le contrat 1.5) Dans un monde qui tient la mémoire
+#    des joueurs, tout ce que ses bêtes vivent d'eux remonte (les rencontres, les blessures, les effarouchements, les nourrissages…),
+#    compté, avec le compte du joueur ; et la mémoire de chaque troupeau devient les dispositions de sa population (Orvane.dispositions).
 #   var m := OrvaneV2.traduire(instantane, index_v1)    # { index, lieux : { biome : lieu }, carte, zones : [biome par zone] }
 
 const CONTRAT := "orvane-v2/1.0"
@@ -71,6 +73,10 @@ static func traduire(inst: Dictionary, index_v1: Dictionary) -> Dictionary:
 	var mois := int(inst.get("carte", {}).get("mois", 6))
 	var saison := "hiver" if mois in [11, 0, 1] else "printemps" if mois in [2, 3, 4] else "été" if mois in [5, 6, 7] else "automne"
 	var monde := {"id": "orvane-v2-graine-%d" % int(inst.get("graine", 0)), "nom": nom(inst), "v2": {"contrat": str(inst.get("contrat", "")), "graine": int(inst.get("graine", 0)), "cycle": int(inst.get("cycle", 0))}}
+	# (le contrat 1.5, le lot J) un monde qui tient la mémoire des joueurs : le kit compte ce que ses bêtes vivent des joueurs (les blessures,
+	# les effarouchements, les nourrissages…), et ce monde les apprend
+	if memoire(inst):
+		monde["memoire"] = {"depuis": int(inst.get("cycle", 0))}
 	var cycle := {"n": int(inst.get("cycle", 0)), "saison": {"nom": saison}}
 	# les bêtes : un taxon par lignée, avec ses effectifs par biome
 	var taxons := []
@@ -219,10 +225,30 @@ static func taxon(l: Dictionary, biome_zone: Array) -> Dictionary:
 	var zs: Array = l.get("zones", [])
 	for i in mini(zs.size(), biome_zone.size()):
 		par[biome_zone[i]] = float(par.get(biome_zone[i], 0.0)) + float(zs[i])
+	# (le contrat 1.5, le lot J) la mémoire de ses troupeaux : dans chaque biome, celle du troupeau que les joueurs voient le plus (les
+	# dispositions de la v1, que le kit lit : Orvane.dispositions)
+	var mem := {}
+	var ms = l.get("memoire")
+	if typeof(ms) == TYPE_ARRAY:
+		for m in ms:
+			var z := int(m.get("zone", -1))
+			if z < 0 or z >= biome_zone.size():
+				continue
+			var b: String = biome_zone[z]
+			if not mem.has(b) or float(m.get("exposition", 0.0)) > float(mem[b].get("exposition", 0.0)):
+				mem[b] = m
 	var pops := []
 	for b in par:
 		if float(par[b]) >= 1.0:
-			pops.append({"biome": b, "effectif": int(round(float(par[b])))})
+			var pop := {"biome": b, "effectif": int(round(float(par[b])))}
+			if mem.has(b):
+				var m: Dictionary = mem[b]
+				pop["mefiance"] = float(m.get("mefiance", 0.0))
+				pop["habituation"] = float(m.get("habituation", 0.0))
+				pop["memoire"] = {"attrait": float(m.get("attrait", 0.0)), "traque": float(m.get("traque", 0.0)), "neophobie": float(m.get("neophobie", 0.5)), "agressivite": float(m.get("agressivite", 0.0))}
+				if typeof(m.get("attitude")) == TYPE_STRING:
+					pop["attitude"] = m["attitude"]
+			pops.append(pop)
 	var ep := str(l.get("epithete", f.get("epithete", "")))
 	return {"id": "v2-%d" % int(l.get("id", 0)), "nom": ("%s %s" % [str(l.get("nom", "?")), ep]).strip_edges(), "eteint": null, "statut": "stable",
 		"plan": plan, "populations": pops, "phenotypes": []}
@@ -339,31 +365,59 @@ static func carte(inst: Dictionary, biome_zone: Array) -> Dictionary:
 # --- ce qui remonte : les bêtes prises, en pressions V2 (CONTRAT.md, « Les pressions ») ---
 
 # evenements : ce que le kit a compté (Orvane._evenements) ; rend le message V2 (pressions vide : rien à renvoyer)
-static func pressions(evenements: Array, inst: Dictionary) -> Dictionary:
+# (le contrat 1.5, le lot J) un monde qui tient la mémoire des joueurs : il reçoit toutes les actions (ACTIONS_15), comptées, avec leur moyen
+static func memoire(inst: Dictionary) -> bool:
+	var m := RegEx.create_from_string("^orvane-v2/(\\d+)\\.(\\d+)$").search(str(inst.get("contrat", "")))
+	return m != null and int(m.get_string(1)) == 1 and int(m.get_string(2)) >= 5
+const ACTIONS_15 := ["rencontre", "prelevement", "capture", "liberation", "nourrissage", "blessure", "effarouchement", "pillage", "attaque", "joueur_tombe"]
+const MOYENS_15 := ["melee", "distance", "piege", "feu", "lumiere", "bruit"]
+# compte : le joueur, opaque (le contrat 1.5 : les plafonds de chaque compte) ; sans lui, le jeu est son seul compte
+static func pressions(evenements: Array, inst: Dictionary, compte: String = "") -> Dictionary:
+	var m15 := memoire(inst)
 	var par := {}
 	for e in evenements:
 		var action := str(e.get("action", ""))
 		var taxon := str(e.get("taxon", ""))
 		var parcelle := str(e.get("parcelle", ""))
-		if not (action in ["prelevement", "capture"]) or not taxon.begins_with("v2-") or not parcelle.begins_with("z"):
+		if not taxon.begins_with("v2-") or not parcelle.begins_with("z"):
 			continue
+		if not (action in ["prelevement", "capture"]) and not (m15 and action in ACTIONS_15):
+			continue
+		var moyen := str(e.get("moyen", "")) if m15 and str(e.get("moyen", "")) in MOYENS_15 else ""
 		var lignee := int(taxon.substr(3))
 		var zone := int(parcelle.substr(1))
-		var cle := "%d:%d:%s" % [lignee, zone, action]
-		par[cle] = {"lignee": lignee, "zone": zone, "n": float(par.get(cle, {}).get("n", 0.0)) + float(e.get("n", 0.0)), "raison": "chasse" if action == "prelevement" else "capture"}
+		var cle := "%d:%d:%s:%s" % [lignee, zone, action, moyen]
+		par[cle] = {"lignee": lignee, "zone": zone, "action": action, "moyen": moyen, "n": float(par.get(cle, {}).get("n", 0.0)) + float(e.get("n", 0.0))}
 	var out := []
 	for k in par:
 		var p: Dictionary = par[k]
-		var effectif := 0.0
-		for l in inst.get("lignees", []):
-			if int(l.get("id", -1)) == int(p["lignee"]):
-				var zs: Array = l.get("zones", [])
-				if int(p["zone"]) < zs.size():
-					effectif = float(zs[int(p["zone"])])
-		if effectif <= 0.0:
-			continue
-		out.append({"type": "prelevement", "lignee": p["lignee"], "zone": p["zone"], "part": minf(1.0, float(p["n"]) / effectif), "raison": p["raison"]})
-	return {"contrat": CONTRAT, "cycle": int(inst.get("cycle", 0)), "jeu": "lisiere", "pressions": out}
+		# un prélèvement, une capture : une part de ses bêtes dans la zone (comme la 1.0) ; le reste (la 1.5) : un compte
+		if p["action"] in ["prelevement", "capture"]:
+			var effectif := 0.0
+			for l in inst.get("lignees", []):
+				if int(l.get("id", -1)) == int(p["lignee"]):
+					var zs: Array = l.get("zones", [])
+					if int(p["zone"]) < zs.size():
+						effectif = float(zs[int(p["zone"])])
+			if effectif <= 0.0:
+				continue
+			var q := {"type": p["action"] if m15 else "prelevement", "lignee": p["lignee"], "zone": p["zone"], "part": minf(1.0, float(p["n"]) / effectif), "raison": "chasse" if p["action"] == "prelevement" else "capture"}
+			if p["moyen"] != "":
+				q["moyen"] = p["moyen"]
+			out.append(q)
+		else:
+			var q2 := {"type": p["action"], "lignee": p["lignee"], "zone": p["zone"], "n": minf(10000.0, float(p["n"]))}
+			if p["moyen"] != "":
+				q2["moyen"] = p["moyen"]
+			out.append(q2)
+	var message := {"contrat": str(inst.get("contrat", CONTRAT)) if m15 else CONTRAT, "cycle": int(inst.get("cycle", 0)), "jeu": "lisiere", "pressions": out}
+	if m15:
+		if compte != "":
+			message["compte"] = compte
+		# (un message renvoyé avec le même identifiant ne compte qu'une fois)
+		var c := Crypto.new()
+		message["id"] = c.generate_random_bytes(16).hex_encode()
+	return message
 
 
 # les pressions gardées sur l'appareil (la V2 n'a pas encore de serveur qui les reçoive) : on ajoute un message

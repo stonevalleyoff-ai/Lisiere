@@ -2104,6 +2104,30 @@ func _le_monde_v2() -> void:
 	var t14: Dictionary = V2.taxon(l14, [])
 	verif(str(t14["plan"]["corps"].get("forme", "")) == "serpent" and int(t14["plan"]["corps"].get("pattes", -1)) == 0 and V2.corps_v1(inst["lignees"][0]).is_empty(),
 		"(le contrat 1.4) une lignée qui descend d'une lignée de la v1 se dessine d'après son plan de la v1 (un serpent reste un serpent) ; sans lui, d'après son graphe")
+	# (le contrat 1.5, le lot J d'Orvane V2) la mémoire d'un troupeau devient les dispositions de sa population, que le jeu lit ; un monde 1.5
+	# annonce sa mémoire (le kit compte ce que ses bêtes vivent des joueurs) et reçoit toutes les actions, comptées, avec le compte du joueur
+	var i15: Dictionary = inst.duplicate(true)
+	i15["contrat"] = "orvane-v2/1.5"
+	i15["lignees"][3]["memoire"] = [{"zone": 13, "habitat": "prairie", "cycle": 2000, "exposition": 0.4, "mefiance": 0.6, "habituation": 0.0, "attrait": 0.1,
+		"traque": 0.0, "neophobie": 0.7, "agressivite": 0.0, "attitude": "fuyante", "epreuves": 96, "jeune": {"mefiance": 0.3}}]
+	var m15: Dictionary = V2.traduire(i15, jeu.donnees.index_secours())
+	var t15: Dictionary = {}
+	for t in m15["lieux"]["prairie"]["taxons"]:
+		if str(t["id"]) == "v2-4":
+			t15 = t
+	var d15: Dictionary = Orvane.dispositions(t15, "prairie") if not t15.is_empty() else {}
+	var d14: Dictionary = Orvane.dispositions(testes, "prairie") if not testes.is_empty() else {}
+	verif(not d15.is_empty() and is_equal_approx(float(d15["mefiance"]), 0.6) and is_equal_approx(float(d15["neophobie"]), 0.7) and str(d15["attitude"]) == "fuyante"
+		and bool(m15["index"]["monde"].has("memoire")) and not bool(m["index"]["monde"].has("memoire")) and d14 == Orvane.DISPOSITIONS_NEUTRES,
+		"(le contrat 1.5) la mémoire d'un troupeau devient les dispositions de sa population (méfiance %s, « %s ») ; un monde d'avant n'en a pas" % [str(d15.get("mefiance", "?")), str(d15.get("attitude", "?"))])
+	var ev15 := [{"taxon": "v2-4", "biome": "prairie", "parcelle": "z13", "action": "blessure", "n": 2.0, "moyen": "feu"}, {"taxon": "v2-4", "biome": "prairie", "parcelle": "z13", "action": "prelevement", "n": 1.0, "moyen": "melee"},
+		{"taxon": "v2-4", "biome": "prairie", "parcelle": "z13", "action": "nourrissage", "n": 3.0}]
+	var p15: Dictionary = V2.pressions(ev15, i15, "joueur-essai")
+	var p10: Dictionary = V2.pressions(ev15, inst, "joueur-essai")
+	var bl: Array = p15["pressions"].filter(func(x): return str(x["type"]) == "blessure")
+	verif(str(p15["contrat"]) == "orvane-v2/1.5" and str(p15.get("compte", "")) == "joueur-essai" and str(p15.get("id", "")).length() == 32 and p15["pressions"].size() == 3
+		and bl.size() == 1 and float(bl[0]["n"]) == 2.0 and str(bl[0]["moyen"]) == "feu" and p10["pressions"].size() == 1 and str(p10["contrat"]) == "orvane-v2/1.0" and not p10.has("compte"),
+		"(le contrat 1.5) une blessure au feu, une prise, un nourrissage deviennent trois pressions comptées, avec le compte du joueur ; un monde d'avant ne reçoit que la prise")
 	# l'écran-titre la propose ; on y entre, et l'on s'éveille dans sa prairie la plus proche du centre
 	var propose: Array = jeu._lieux_du_titre()
 	verif(propose.any(func(x): return str(x["id"]) == "ouvert:v2-graine-1" and str(x["nom"]) == "Le monde de la graine 1"), "l'écran-titre propose « Le monde de la graine 1 »")
