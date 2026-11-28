@@ -2098,6 +2098,12 @@ func _le_monde_v2() -> void:
 			rovelna = t
 	verif(mal.is_empty() and str(testes.get("plan", {}).get("corps", {}).get("forme", "")) == "hexapode" and str(rovelna.get("plan", {}).get("regime", "")) == "carnivore" and str(rovelna.get("plan", {}).get("activite", "")) == "nocturne",
 		"chaque lignée est dessinée d'après son graphe (%s) ; Testes, six membres sur trois segments, en hexapode ; Rovelna chasse, la nuit (son ouïe nocturne)%s" % ["; ".join(PackedStringArray(formes)), "" if mal.is_empty() else " — mal dessinées : " + ", ".join(PackedStringArray(mal))])
+	# (le contrat 1.4, le lot I d'Orvane V2) une lignée qui descend d'une lignée de la v1 se dessine d'après le plan de la v1
+	var l14: Dictionary = (inst["lignees"][0] as Dictionary).duplicate(true)
+	l14["v1"] = {"id": "essai", "nom": "Essai", "corps": {"forme": "serpent", "pattes": 0, "long": 0.9, "haut": 0.0}}
+	var t14: Dictionary = V2.taxon(l14, [])
+	verif(str(t14["plan"]["corps"].get("forme", "")) == "serpent" and int(t14["plan"]["corps"].get("pattes", -1)) == 0 and V2.corps_v1(inst["lignees"][0]).is_empty(),
+		"(le contrat 1.4) une lignée qui descend d'une lignée de la v1 se dessine d'après son plan de la v1 (un serpent reste un serpent) ; sans lui, d'après son graphe")
 	# l'écran-titre la propose ; on y entre, et l'on s'éveille dans sa prairie la plus proche du centre
 	var propose: Array = jeu._lieux_du_titre()
 	verif(propose.any(func(x): return str(x["id"]) == "ouvert:v2-graine-1" and str(x["nom"]) == "Le monde de la graine 1"), "l'écran-titre propose « Le monde de la graine 1 »")

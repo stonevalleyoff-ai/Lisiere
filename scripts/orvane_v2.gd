@@ -212,7 +212,7 @@ static func taxon(l: Dictionary, biome_zone: Array) -> Dictionary:
 		# (la vitesse du jeu, 45 + 15 × vitesse_rel pixels par seconde, d'après la vitesse de pointe de la V2, en mètres par seconde)
 		"vitesse_rel": snappedf(clampf(2.0 + 2.2 * float(a.get("vitesse_max", 1.0)), 1.5, 8.0), 0.01),
 		"perception": snappedf(clampf((float(a.get("yeux", 0.5)) + float(a.get("oreilles", 0.3))) / 1.2, 0.1, 1.0), 0.01),
-		"corps": corps(f, str(l.get("famille", "")), regime), "diete": diete, "v2": {"lignee": int(l.get("id", 0)), "famille": str(l.get("famille", "")), "phrase": str(f.get("phrase", ""))},
+		"corps": corps_v1(l) if not corps_v1(l).is_empty() else corps(f, str(l.get("famille", "")), regime), "diete": diete, "v2": {"lignee": int(l.get("id", 0)), "famille": str(l.get("famille", "")), "phrase": str(f.get("phrase", ""))},
 	}
 	# ses effectifs : par biome de Lisière, la somme de ses zones
 	var par := {}
@@ -226,6 +226,15 @@ static func taxon(l: Dictionary, biome_zone: Array) -> Dictionary:
 	var ep := str(l.get("epithete", f.get("epithete", "")))
 	return {"id": "v2-%d" % int(l.get("id", 0)), "nom": ("%s %s" % [str(l.get("nom", "?")), ep]).strip_edges(), "eteint": null, "statut": "stable",
 		"plan": plan, "populations": pops, "phenotypes": []}
+
+
+# (le contrat 1.4, le lot I d'Orvane V2 : le monde part des lignées de la v1) le plan de corps de la lignée de la v1 dont elle descend :
+# le bestiaire la dessine comme avant (un serpent reste un serpent, une bête à cornes garde ses cornes) ; vide sinon
+static func corps_v1(l: Dictionary) -> Dictionary:
+	var v1 = l.get("v1", null)
+	if typeof(v1) != TYPE_DICTIONARY or typeof(v1.get("corps", null)) != TYPE_DICTIONARY:
+		return {}
+	return (v1["corps"] as Dictionary).duplicate()
 
 
 # --- le plan de corps, d'après le graphe anatomique (ce que dessine scripts/bestiaire.gd) ---
