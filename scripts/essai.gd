@@ -2098,12 +2098,31 @@ func _le_monde_v2() -> void:
 			rovelna = t
 	verif(mal.is_empty() and str(testes.get("plan", {}).get("corps", {}).get("forme", "")) == "hexapode" and str(rovelna.get("plan", {}).get("regime", "")) == "carnivore" and str(rovelna.get("plan", {}).get("activite", "")) == "nocturne",
 		"chaque lignée est dessinée d'après son graphe (%s) ; Testes, six membres sur trois segments, en hexapode ; Rovelna chasse, la nuit (son ouïe nocturne)%s" % ["; ".join(PackedStringArray(formes)), "" if mal.is_empty() else " — mal dessinées : " + ", ".join(PackedStringArray(mal))])
-	# (le contrat 1.4, le lot I d'Orvane V2) une lignée qui descend d'une lignée de la v1 se dessine d'après le plan de la v1
+	# (le contrat 1.4, le lot I d'Orvane V2 ; le 10 décembre 2026) une lignée qui descend d'une lignée de la v1 se dessine d'après son
+	# graphe (ses membres font sa forme), et garde de la v1 ce que la V2 ne dit pas : la tête, le museau, la queue, les cornes
 	var l14: Dictionary = (inst["lignees"][0] as Dictionary).duplicate(true)
-	l14["v1"] = {"id": "essai", "nom": "Essai", "corps": {"forme": "serpent", "pattes": 0, "long": 0.9, "haut": 0.0}}
+	l14["v1"] = {"id": "essai", "nom": "Essai", "corps": {"forme": "serpent", "pattes": 0, "long": 0.9, "haut": 0.0, "museau": 0.7, "queue": 0.15, "cornes": 0.6, "motif": "uni"}}
 	var t14: Dictionary = V2.taxon(l14, [])
-	verif(str(t14["plan"]["corps"].get("forme", "")) == "serpent" and int(t14["plan"]["corps"].get("pattes", -1)) == 0 and V2.corps_v1(inst["lignees"][0]).is_empty(),
-		"(le contrat 1.4) une lignée qui descend d'une lignée de la v1 se dessine d'après son plan de la v1 (un serpent reste un serpent) ; sans lui, d'après son graphe")
+	var t0: Dictionary = V2.taxon(inst["lignees"][0], [])
+	var c14: Dictionary = t14["plan"]["corps"]
+	var cornes14: bool = c14.get("organes", []).any(func(o): return str(o.get("type", "")) == "cornes")
+	verif(str(c14.get("forme", "")) == str(t0["plan"]["corps"]["forme"]) and int(c14.get("pattes", -1)) == int(t0["plan"]["corps"]["pattes"]) and int(c14["pattes"]) > 0
+		and is_equal_approx(float(c14.get("museau", 0.0)), 0.7) and is_equal_approx(float(c14.get("queue", 0.0)), 0.15) and cornes14 and V2.corps_v1(inst["lignees"][0]).is_empty(),
+		"(le contrat 1.4) une lignée qui descend d'une lignée de la v1 se dessine d'après son graphe (%s, %d pattes, même avec une fondatrice serpent), et garde de la v1 son museau, sa queue, ses cornes" % [str(c14.get("forme", "")), int(c14.get("pattes", -1))])
+	# (le 10 décembre 2026) dans l'eau, des membres palmés sont des nageoires : la bête nage, et se dessine sans pattes, nageoires aux flancs
+	var lnage: Dictionary = (inst["lignees"][0] as Dictionary).duplicate(true)
+	lnage["id"] = 9901   # (une autre lignée : le bestiaire garde les dessins par lignée)
+	var fnage: Dictionary = lnage["fiches"][0]
+	fnage["habitat"] = "lac"
+	for x in fnage.get("anatomie", {}).get("graphe", {}).get("adulte", {}).get("noeuds", []):
+		if str(x.get("type", "")) == "membre":
+			x["tissus"] = {"membrane": 0.7}
+	var tnage: Dictionary = V2.taxon(lnage, [])
+	var cnage: Dictionary = tnage["plan"]["corps"]
+	var nageoires_: bool = cnage.get("organes", []).any(func(o): return str(o.get("type", "")) == "nageoires" and str(o.get("place", "")) == "flancs")
+	var sqn: Dictionary = Best.lire(tnage, 90.0)
+	verif(int(cnage.get("pattes", -1)) == 0 and nageoires_ and tnage["plan"]["locomotion"] == ["nage"] and not sqn.is_empty(),
+		"des membres palmés, dans un lac : des nageoires (%s, %d pattes, elle %s), et Lisière la dessine" % [str(cnage.get("forme", "")), int(cnage.get("pattes", -1)), ", ".join(PackedStringArray(tnage["plan"]["locomotion"]))])
 	# (le contrat 1.5, le lot J d'Orvane V2) la mémoire d'un troupeau devient les dispositions de sa population, que le jeu lit ; un monde 1.5
 	# annonce sa mémoire (le kit compte ce que ses bêtes vivent des joueurs) et reçoit toutes les actions, comptées, avec le compte du joueur
 	var i15: Dictionary = inst.duplicate(true)

@@ -184,12 +184,13 @@ Le second choix de l'écran-titre. **Orvane V2** est le prototype du monde suiva
 | ce que la partie renvoie | des pressions V2 (plus bas) |
 
 **Le dessin.** Le jeu n'a pas eu besoin d'un nouveau dessin. Lisière dessine déjà chaque bête d'après un plan de corps (`scripts/bestiaire.gd`). Le traducteur tire ce plan du graphe anatomique de la V2 :
-- **la forme** vient du nombre de membres : aucun ou un, un serpent ; deux ou trois, un bipède ; quatre ou cinq, un quadrupède ; six ou plus, un hexapode ;
-- **les proportions** viennent des longueurs. La longueur du corps, rapportée à sa masse, le fait allongé ou trapu. Celle des membres, rapportée au corps, le fait haut ou bas sur pattes. La queue suit le nombre de segments du tronc ;
-- **les yeux, les oreilles et la carapace** viennent des capteurs et des tissus ;
-- **la couleur** vient du pigment (`contraste`) : un camouflage tire la robe de sa famille vers le vert-de-gris, une couleur vive vers le roux, et le motif suit (des taches, des bandes, une toxine).
+- **la forme** vient du nombre de membres : aucun ou un, un serpent ; deux ou trois, un bipède ; quatre ou cinq, un quadrupède ; six ou plus, un hexapode (huit pattes au plus : une araignée) ;
+- **les nageoires** : dans l'eau, des membres palmés (une membrane d'au moins 0,5) sont des nageoires. La bête nage (elle ne marche pas, et n'est donc pas dans les lieux du jeu) et se dessine sans pattes, nageoires aux flancs. Sur terre, des membres palmés qui servent en l'air portent des ailes de peau ;
+- **les proportions** viennent des longueurs. La longueur du corps, rapportée à sa masse, le fait allongé ou trapu. Celle des membres, rapportée au corps, le fait haut ou bas sur pattes ;
+- **les yeux, les oreilles, la carapace et les plaques** viennent des capteurs et des tissus ;
+- **la couleur** vient du régime (un brouteur, un chasseur, un mangeur d'insectes) et du pigment (`contraste`) : un camouflage tire la robe vers le vert-de-gris, une couleur vive vers le roux, et le motif suit (des taches, des bandes, une toxine).
 
-Ce que la V2 ne dit pas prend une valeur moyenne, la même pour toutes, et rien n'est inventé : pas de cornes, de crête, d'ailes ni d'antennes.
+Ce que la V2 ne dit pas vient de la lignée de la v1 dont la bête descend (depuis le contrat 1.4) : la tête, le museau, le cou, la queue, les cornes, la crête, les antennes et le motif ; une bête reste reconnaissable. Sans lignée de la v1, une valeur moyenne, la même pour toutes, et rien n'est inventé. Jusqu'au 10 décembre 2026, une lignée qui descendait de la v1 était dessinée comme sa fondatrice, telle quelle : dans le monde en ligne, 102 lignées sur 241 n'avaient pas le nombre de membres de leur dessin. C'est le même calcul que celui de la vue au format v1 d'Orvane (`v2/vuev1.js`), qui dessine les bêtes de l'Observatoire.
 - `outils/godot.sh --headless --path . --script outils/portraits_v2.gd -- <dossier>` dessine chaque lignée en PNG, avec deux bêtes de la v1 pour comparer.
 - À la graine 1, cela donne : Sofamo, un petit brouteur tacheté de 44 g ; Testes, un hexapode de 41 g (une troisième paire de membres, le résultat du lot E) ; Luqui, un casseur de noix de 7 kg ; Rovelna, un chasseur de nuit de 10 kg.
 

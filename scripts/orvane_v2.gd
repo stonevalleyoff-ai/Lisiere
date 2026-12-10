@@ -35,6 +35,10 @@ const MASSE_MIN := 0.03
 const PRESSIONS := "user://orvane-v2-pressions.json"
 # les couleurs d'une famille (la V2 n'en publie pas) : la robe, avant ce que le pigment y change
 const ROBES := {"rampeur": [128, 114, 94], "brouteur": [158, 128, 92], "chasseur": [96, 86, 78]}
+# les habitats d'eau de la V2 : des membres palmés y sont des nageoires (la bête nage, et se dessine en poisson)
+const EAUX := ["lac", "riviere", "torrent", "delta", "banquise", "mer-froide", "recif", "plateau", "large"]
+# ce que la V2 ne dit pas du corps, et que le dessin garde de la fondatrice de la v1 (à défaut : ces valeurs)
+const COSMETIQUE := {"cou": 0.3, "tete": 0.4, "museau": 0.4, "queue": null, "cornes": 0.0, "crete": 0.0, "antennes": 0.0, "motif": "uni"}
 
 
 static func lire(chemin: String) -> Dictionary:
@@ -202,6 +206,9 @@ static func taxon(l: Dictionary, biome_zone: Array) -> Dictionary:
 		loco.append("grimpe")
 	if float(comp.get("enfoui", 0.0)) > 0.02:
 		loco.append("fouissage")
+	# (le 10 décembre 2026) des membres palmés, dans l'eau : des nageoires ; elle nage, et ne marche pas
+	if nageoires(f):
+		loco = ["nage"]
 	var diete := {}
 	if plantes > 0.0:
 		diete["feuilles"] = snappedf(plantes * 0.6, 0.001)
@@ -218,7 +225,7 @@ static func taxon(l: Dictionary, biome_zone: Array) -> Dictionary:
 		# (la vitesse du jeu, 45 + 15 × vitesse_rel pixels par seconde, d'après la vitesse de pointe de la V2, en mètres par seconde)
 		"vitesse_rel": snappedf(clampf(2.0 + 2.2 * float(a.get("vitesse_max", 1.0)), 1.5, 8.0), 0.01),
 		"perception": snappedf(clampf((float(a.get("yeux", 0.5)) + float(a.get("oreilles", 0.3))) / 1.2, 0.1, 1.0), 0.01),
-		"corps": corps_v1(l) if not corps_v1(l).is_empty() else corps(f, str(l.get("famille", "")), regime), "diete": diete, "v2": {"lignee": int(l.get("id", 0)), "famille": str(l.get("famille", "")), "phrase": str(f.get("phrase", ""))},
+		"corps": corps(l, f, regime), "diete": diete, "v2": {"lignee": int(l.get("id", 0)), "famille": str(l.get("famille", "")), "phrase": str(f.get("phrase", ""))},
 	}
 	# ses effectifs : par biome de Lisière, la somme de ses zones
 	var par := {}
@@ -254,8 +261,8 @@ static func taxon(l: Dictionary, biome_zone: Array) -> Dictionary:
 		"plan": plan, "populations": pops, "phenotypes": []}
 
 
-# (le contrat 1.4, le lot I d'Orvane V2 : le monde part des lignées de la v1) le plan de corps de la lignée de la v1 dont elle descend :
-# le bestiaire la dessine comme avant (un serpent reste un serpent, une bête à cornes garde ses cornes) ; vide sinon
+# (le contrat 1.4, le lot I d'Orvane V2 : le monde part des lignées de la v1) le plan de corps de la lignée de la v1 dont elle descend
+# (vide sinon) : le dessin en garde ce que la V2 ne dit pas (corps, plus bas)
 static func corps_v1(l: Dictionary) -> Dictionary:
 	var v1 = l.get("v1", null)
 	if typeof(v1) != TYPE_DICTIONARY or typeof(v1.get("corps", null)) != TYPE_DICTIONARY:
@@ -263,44 +270,119 @@ static func corps_v1(l: Dictionary) -> Dictionary:
 	return (v1["corps"] as Dictionary).duplicate()
 
 
-# --- le plan de corps, d'après le graphe anatomique (ce que dessine scripts/bestiaire.gd) ---
+# la membrane la plus large de ses membres (0 : aucune ; une nageoire, ou une aile de peau, à partir de 0,5)
+static func membrane(f: Dictionary) -> float:
+	var m := 0.0
+	for x in f.get("anatomie", {}).get("graphe", {}).get("adulte", {}).get("noeuds", []):
+		if str(x.get("type", "")) == "membre":
+			m = maxf(m, float(x.get("tissus", {}).get("membrane", 0.0)))
+	return m
 
-static func corps(f: Dictionary, famille: String, regime: String) -> Dictionary:
+
+static func nageoires(f: Dictionary) -> bool:
+	return EAUX.has(str(f.get("habitat", ""))) and membrane(f) >= 0.5
+
+
+# --- le plan de corps (ce que dessine scripts/bestiaire.gd) ---
+# (le 10 décembre 2026) Le corps que la V2 a fait évoluer, lu sur son graphe anatomique ; de la lignée de la v1 dont elle descend,
+# il ne garde que ce que la V2 ne dit pas (la tête, le museau, le cou, la queue, les cornes, la crête, les antennes, le motif), pour
+# qu'une bête reste reconnaissable. Jusque-là, une lignée qui descendait de la v1 était dessinée comme sa fondatrice, telle quelle :
+# une lignée qui avait gagné des nageoires, perdu ses pattes ou pris une carapace était dessinée comme son ancêtre (102 lignées sur
+# 241 du monde en ligne n'avaient pas le nombre de membres de leur dessin). Le même calcul que celui de la vue au format v1 d'Orvane
+# (v2/vuev1.js, corpsDe), qui dessine les bêtes pour l'Observatoire et les jeux branchés sur la v1.
+#   - LES MEMBRES font la forme : aucun, un serpent ; deux, un bipède ; quatre, un quadrupède ; six ou plus, un hexapode (jusqu'à huit
+#     pattes). Dans l'eau, des membres palmés (une membrane d'au moins 0,5) sont des nageoires : la bête nage, et se dessine en
+#     serpent à nageoires (sur les flancs, et sur le dos avec six membres ou plus). Sur terre, des membres palmés qui servent en
+#     l'air (au moins 10 % du temps en l'air) portent des ailes de peau, sans retirer de pattes ;
+#   - LES LONGUEURS font les proportions : la longueur du corps rapportée à sa masse (un corps allongé, ou trapu), la longueur des
+#     membres rapportée au corps (la hauteur des pattes) ; la queue reste celle de la v1 (sans v1 : d'après les segments) ;
+#   - LES TISSUS : une carapace (au moins 0,2) sur le dos, segmentée sur un corps de quatre segments ou plus ; sinon, des plaques
+#     dures (au moins 0,3) en rangée le long du dos. Les oreilles sont celles de la V2 ;
+#   - LA COULEUR : celle de son régime (un brouteur, un chasseur, un mangeur d'insectes), tirée par son pigment (un contraste sous 1 :
+#     un camouflage, plus terne et plus vert ; au-dessus, une couleur vive, plus chaude) ; une toxine (au moins 0,05) ou une couleur
+#     vive se voient en bandes, un camouflage en taches ; sinon, le motif de la v1.
+static func corps(l: Dictionary, f: Dictionary, regime: String) -> Dictionary:
 	var a: Dictionary = f.get("anatomie", {})
 	var gr: Dictionary = a.get("graphe", {}).get("adulte", {})
 	var noeuds: Array = gr.get("noeuds", [])
-	var membres := 0
+	var n := 0
+	var nseg := 0
 	var long_m := 0.0
-	for n in noeuds:
-		if str(n.get("type", "")) == "membre":
-			membres += 1
-			long_m += float(n.get("longueur_m", 0.0))
-	var forme := "serpent" if membres <= 1 else "bipede" if membres <= 3 else "quadrupede" if membres <= 5 else "hexapode"
-	var pattes: int = {"serpent": 0, "bipede": 2, "quadrupede": 4, "hexapode": 6}[forme]
-	var L := maxf(float(gr.get("longueur_m", 0.1)), 0.001)
-	var masse := maxf(float(a.get("masse_kg", 1.0)), 0.001)
-	# la longueur du corps, rapportée à sa masse (un corps allongé, ou trapu) ; la hauteur des pattes, rapportée au corps
-	var allonge := L / pow(masse / 1000.0, 1.0 / 3.0)
-	var long_ := clampf((allonge - 1.0) / 2.0, 0.25, 0.95)
-	var haut := 0.0 if forme == "serpent" else clampf((long_m / maxf(membres, 1)) / L * 1.1, 0.2, 0.9)
-	var segments := int(gr.get("segments", 2))
-	# la couleur : sa famille, puis son pigment (un contraste sous 1 : un camouflage, plus terne et plus vert ; au-dessus : une
-	# couleur vive, plus chaude) ; une toxine vive se voit en bandes
+	var plaque := 0.0
+	for x in noeuds:
+		var t := str(x.get("type", ""))
+		if t == "membre":
+			n += 1
+			long_m += float(x.get("longueur_m", 0.0))
+		elif t == "segment":
+			nseg += 1
+		plaque = maxf(plaque, float(x.get("tissus", {}).get("plaque", 0.0)))
+	var v1 := corps_v1(l)
+	var base: Dictionary = COSMETIQUE.duplicate()
+	for k in COSMETIQUE:
+		if v1.has(k) and v1[k] != null:
+			base[k] = v1[k]
+	if v1.is_empty():
+		base["museau"] = 0.55 if regime == "carnivore" else 0.4
+	var mb := membrane(f)
+	var dans_eau := EAUX.has(str(f.get("habitat", "")))
+	var air := float(f.get("comportement", {}).get("air", 0.0))
+	var nag := dans_eau and mb >= 0.5
+	var ailes := not dans_eau and mb >= 0.5 and air >= 0.1
+	# la forme, et les pattes (des nageoires ne sont pas des pattes ; des ailes de peau, tendues entre les membres, n'en retirent pas)
+	var pattes := 0
+	if not nag:
+		pattes = 0 if n <= 1 else 2 if n <= 3 else 4 if n <= 5 else mini(8, int(round(n / 2.0)) * 2)
+	var forme := "serpent" if pattes == 0 else "bipede" if pattes == 2 else "quadrupede" if pattes == 4 else "hexapode"
+	# les proportions
+	var L0 := float(gr.get("longueur_m", 0.0))
+	var L := maxf(L0 if L0 > 0.0 else 0.1, 0.001)
+	var m0 := float(a.get("masse_kg", 0.0))
+	var masse := maxf(m0 if m0 > 0.0 else 1.0, 0.001)
+	var lm := long_m / n if n > 0 else 0.0
+	var long_ := clampf((L / pow(masse / 1000.0, 1.0 / 3.0) - 1.0) / 2.0, 0.25, 0.95)
+	var haut := 0.0 if pattes == 0 else clampf(lm / L * 1.1, 0.2, 0.9)
+	var segments := int(gr.get("segments", 0))
+	if segments <= 0:
+		segments = nseg if nseg > 0 else 2
+	var queue := float(base["queue"]) if base["queue"] != null else clampf(0.3 + 0.1 * (segments - 2), 0.1, 0.7)
+	# les organes : ceux de la V2 (nageoires, ailes, carapace, plaques), et les ornements de la v1 (cornes, crête, antennes)
+	var organes := []
+	var carapace := float(a.get("carapace", 0.0))
+	if nag:
+		var rap := minf(1.0, lm / (L / maxf(1.0, segments)))
+		if rap <= 0.0 or is_nan(rap):
+			rap = 1.0
+		organes.append({"type": "nageoires", "place": "flancs", "nombre": 2, "taille": snappedf(clampf(0.3 + 0.5 * mb * rap, 0.2, 1.0), 0.01), "forme": "voiles" if mb >= 0.8 else "courtes"})
+		if n >= 6:
+			organes.append({"type": "nageoires", "place": "dos", "nombre": 1, "taille": snappedf(clampf(0.2 + 0.4 * mb, 0.2, 1.0), 0.01), "forme": "courtes"})
+	if ailes:
+		organes.append({"type": "ailes", "place": "flancs", "nombre": 2, "taille": snappedf(clampf(0.3 + air, 0.3, 1.0), 0.01), "forme": "membranes"})
+	if carapace >= 0.2:
+		organes.append({"type": "carapace", "place": "dos", "nombre": 1, "taille": snappedf(carapace, 0.01), "forme": "segmentee" if segments >= 4 else "bombee"})
+	elif plaque >= 0.3:
+		organes.append({"type": "plaques", "place": "dos", "nombre": clampi(segments * 2, 3, 9), "taille": snappedf(plaque, 0.01), "forme": "triangles"})
+	for o in ["cornes", "crete", "antennes"]:
+		if float(base[o]) >= 0.2:
+			organes.append({"type": o, "taille": snappedf(float(base[o]), 0.01)})
+	# la couleur, et le motif
+	var famille := "chasseur" if regime == "carnivore" else "rampeur" if float(f.get("regime", {}).get("insectes", 0.0)) >= 0.5 else "brouteur"
 	var contraste := float(a.get("contraste", 1.0))
-	var robe: Array = ROBES.get(famille, [140, 120, 96]).duplicate()
+	var robe: Array = ROBES[famille].duplicate()
 	var vers: Array = [104, 114, 82] if contraste < 1.0 else [196, 118, 58]
 	var k := clampf(absf(contraste - 1.0) * 2.5, 0.0, 0.8)
 	for i in 3:
 		robe[i] = int(round(lerpf(float(robe[i]), float(vers[i]), k)))
-	var sombre := [int(robe[0] * 0.62), int(robe[1] * 0.62), int(robe[2] * 0.62)]
-	var ventre := [mini(255, int(robe[0] * 1.32)), mini(255, int(robe[1] * 1.3)), mini(255, int(robe[2] * 1.28))]
-	var motif := "bandes" if (contraste > 1.05 or float(a.get("toxine", 0.0)) > 0.2) else "taches" if contraste < 0.95 else "uni"
+	var sombre := [int(round(robe[0] * 0.62)), int(round(robe[1] * 0.62)), int(round(robe[2] * 0.62))]
+	var ventre := [mini(255, int(round(robe[0] * 1.32))), mini(255, int(round(robe[1] * 1.3))), mini(255, int(round(robe[2] * 1.28)))]
+	var motif := "bandes" if (float(a.get("toxine", 0.0)) >= 0.05 or contraste > 1.05) else "taches" if contraste < 0.95 else str(base["motif"])
 	return {
 		"forme": forme, "pattes": pattes, "long": snappedf(long_, 0.01), "haut": snappedf(haut, 0.01),
-		"cou": 0.3, "tete": 0.4, "museau": 0.55 if regime == "carnivore" else 0.4,
-		"oreilles": snappedf(clampf(float(a.get("oreilles", 0.3)), 0.05, 1.0), 0.01), "queue": snappedf(clampf(0.3 + 0.1 * (segments - 2), 0.1, 0.7), 0.01),
-		"cornes": 0, "crete": 0, "ailes": 0, "carapace": snappedf(float(a.get("carapace", 0.0)), 0.01), "antennes": 0,
-		"motif": motif, "organes": [], "couleurs": {"robe": robe, "sombre": sombre, "ventre": ventre, "oeil": [36, 30, 26]},
+		"cou": float(base["cou"]), "tete": float(base["tete"]), "museau": float(base["museau"]),
+		"oreilles": snappedf(clampf(float(a.get("oreilles", 0.3)), 0.05, 1.0), 0.01), "queue": snappedf(queue, 0.01),
+		"cornes": float(base["cornes"]), "crete": float(base["crete"]), "ailes": snappedf(clampf(0.3 + air, 0.3, 1.0), 0.01) if ailes else 0.0,
+		"carapace": snappedf(carapace if carapace >= 0.2 else 0.0, 0.01), "antennes": float(base["antennes"]),
+		"motif": motif, "organes": organes, "couleurs": {"robe": robe, "sombre": sombre, "ventre": ventre, "oeil": [36, 30, 26]},
 	}
 
 
