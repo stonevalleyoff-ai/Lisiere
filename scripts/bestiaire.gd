@@ -18,6 +18,8 @@ const FORMES := {
 	"oiseau": "res://scripts/bestiaire_oiseau.gd",
 	"hexapode": "res://scripts/bestiaire_hexapode.gd",
 	"serpent": "res://scripts/bestiaire_serpent.gd",
+	# (pas une forme d'Orvane non plus : une créature du tireur, avec son squelette et sa robe — le monde test, outils/tireur.js)
+	"tireur": "res://scripts/bestiaire_tireur.gd",
 	# (pas une forme d'Orvane : la Noire, qui a sa planche à elle)
 	"noire": "res://scripts/noire_corps.gd",
 }

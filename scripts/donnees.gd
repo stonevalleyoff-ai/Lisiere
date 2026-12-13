@@ -31,6 +31,10 @@ var hors_ligne_force := false
 # "" : la mémoire du monde, telle qu'il la publie ; sinon un nom de MEMOIRES
 var memoire_forcee := ""
 var _secours: Dictionary = {}
+# le monde test : des créatures tirées par le tireur (outils/tireur.js, donnees/tireur.json), pas des lignées d'Orvane. Un seul
+# lieu, qui tient tout entier dans son fichier ; une partie qui s'y joue ne garde rien et n'envoie rien (scripts/principal.gd)
+const TEST := "tireur"
+var _test: Dictionary = {}
 
 
 func charger_index() -> Dictionary:
@@ -49,6 +53,23 @@ func index_secours() -> Dictionary:
 	if _secours.is_empty():
 		_secours = local("index.json")
 	return _secours
+
+
+func monde_test() -> Dictionary:
+	if _test.is_empty():
+		_test = local("tireur.json")
+	return _test
+
+
+# le monde test, tel que l'écran-titre le propose ({} : le fichier n'y est pas, ou rien ne s'y joue)
+func lieu_test() -> Dictionary:
+	var t := monde_test()
+	var taxons: Array = t.get("lieu", {}).get("taxons", [])
+	if taxons.is_empty():
+		return {}
+	var graines: Array = t.get("tireur", {}).get("graines", [])
+	return {"id": TEST, "nom": str(t.get("lieu", {}).get("biome", {}).get("nom", "Le monde test du tireur")), "lignees": taxons.size(),
+		"detail": "%d créatures tirées par le tireur, de %d mondes" % [taxons.size(), graines.size()]}
 
 
 func local(chemin: String) -> Dictionary:
@@ -93,6 +114,8 @@ func lieux() -> Array:
 
 
 func biome(id: String) -> Dictionary:
+	if id == TEST:
+		return monde_test().get("lieu", {}).get("biome", {"id": id, "nom": id, "axes": {}})
 	for b in index.get("biomes", []):
 		if str(b.get("id", "")) == id:
 			return b
@@ -104,6 +127,15 @@ func biome(id: String) -> Dictionary:
 
 # un lieu : l'instantané réduit à ce lieu, et ses planches ; en ligne d'abord, la copie sinon ({} : ce lieu ne se lit pas)
 func charger_lieu(id: String) -> Dictionary:
+	if id == TEST:
+		# (le monde test : jamais en ligne ; son index, son lieu et son herbier viennent du même fichier)
+		var t := monde_test()
+		if not t.has("lieu") or not t.has("index"):
+			return {}
+		var inst0: Dictionary = Orvane.assembler(t["index"], {id: t["lieu"]})
+		Orvane.instantane = inst0
+		Orvane.ajouter_herbier(id, t.get("herbier", {}))
+		return inst0
 	var garde := local("silhouettes/%s.json" % id)
 	var herbier := local("herbier/%s.json" % id)
 	if en_ligne:

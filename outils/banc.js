@@ -84,6 +84,18 @@ verif(!malDessinees.length && herbiers.every(([, H]) => Object.values(H.plantes)
 const taille = ['index.json', ...lieux.flatMap(b => [`biomes/${b}.json`, `silhouettes/${b}.json`, `herbier/${b}.json`])].reduce((s, f) => s + fs.statSync(path.join(JEU, 'donnees', f)).size, 0);
 verif(taille < 4e6, `le tout pèse ${Math.round(taille / 1024)} Ko (moins de 4 Mo)`);
 
+// le monde test (donnees/tireur.json, outils/tireur.js) : des créatures tirées par le tireur, pas des lignées d'Orvane. S'il est
+// là, il se joue (des proies, des chasseurs de nuit), chacune a son squelette et sa robe, et l'export web l'emporte
+if (fs.existsSync(path.join(JEU, 'donnees/tireur.json'))) {
+  const T = lireJ('donnees/tireur.json'), tx = T.lieu?.taxons || [], Ft = faune({ taxons: tx }, 'tireur');
+  const incompletes = tx.filter(t => { const c = t.plan?.corps, k = c?.tireur; return c?.forme !== 'tireur' || !(k?.ligne?.length >= 4) || !Array.isArray(k.membres) || !k.robe?.tegument || !k.robe?.couleurs || !(k.boite?.length === 4) || !k.reperes; }).map(t => t.id);
+  const sansOs = tx.flatMap(t => (t.plan.corps.tireur?.membres || []).filter(m => m.genre === 'patte' && m.appui && !(m.pts?.length >= 4 && m.larg?.length >= 3)).map(() => t.id));
+  verif(tx.length >= 12 && !incompletes.length && !sansOs.length && T.index?.biomes?.[0]?.id === 'tireur' && T.lieu?.biome?.id === 'tireur' && Object.keys(T.herbier?.plantes || {}).length > 0,
+    `le monde test du tireur : ${tx.length} créatures (graines ${(T.tireur?.graines || []).join(', ')}), chacune avec son squelette posé et sa robe, un décor (${T.tireur?.decor}) et son herbier` + (incompletes.length ? ` ; incomplètes : ${incompletes.slice(0, 6).join(', ')}` : ''));
+  verif(Ft.proies_jour.length >= 3 && Ft.chasseurs_nuit.length >= 1 && /donnees\/\*\.json/.test(lire('export_presets.cfg')) && fs.statSync(path.join(JEU, 'donnees/tireur.json')).size < 6e5,
+    `il se joue (${Ft.proies_jour.length} proies de jour, ${Ft.chasseurs_nuit.length} chasseurs de nuit), l'export web l'emporte, il pèse ${Math.round(fs.statSync(path.join(JEU, 'donnees/tireur.json')).size / 1024)} Ko`);
+}
+
 console.log("4. L'application qu'on installe");
 const presets = lire('export_presets.cfg');
 verif(/progressive_web_app\/enabled=true/.test(presets) && /progressive_web_app\/orientation=1/.test(presets) && /progressive_web_app\/ensure_cross_origin_isolation_headers=false/.test(presets),

@@ -651,6 +651,7 @@ func _lancer() -> void:
 	jeu.ui.montrer_reprise({})
 	verif(not jeu.ui._reprise.visible and jeu.ui._entrer.principal, "effacée, l'écran-titre ne propose plus que d'entrer dans la nuit")
 	_les_pattes()
+	_le_monde_test()
 	await _lieu_sans_bord()
 	await _la_flore()
 	await _la_repartition()
@@ -4091,6 +4092,75 @@ func _la_memoire(F: Dictionary, f) -> void:
 	j.lance = garde["lance"]
 	j.en_mouvement = garde["marche"]
 	j.sante = 100.0
+
+
+# le monde test du tireur (donnees/tireur.json, outils/tireur.js) : des créatures tirées par le tireur, pas des lignées
+# d'Orvane. Il se lit sans réseau, chacune de ses bêtes se dessine avec son squelette et sa robe (scripts/bestiaire_tireur.gd),
+# l'écran-titre ne le propose que si on le demande, et une partie qui s'y joue ne compte rien pour Orvane
+func _le_monde_test() -> void:
+	print("7 bis. Le monde test du tireur")
+	var B := load("res://scripts/bestiaire.gd")
+	var D = jeu.donnees
+	var t: Dictionary = D.monde_test()
+	var taxons: Array = t.get("lieu", {}).get("taxons", [])
+	if taxons.is_empty() or not t.has("index"):
+		verif(false, "le monde test se lit sans réseau (donnees/tireur.json)")
+		return
+	var inst: Dictionary = Orvane.assembler(t["index"], {D.TEST: t["lieu"]})
+	var F: Dictionary = D.faune(inst, D.TEST)
+	# (une bête du crépuscule est dans les deux listes : on la compte une fois)
+	var vues_p := {}
+	for e in F["proies_jour"] + F["proies_nuit"]:
+		vues_p[e["id"]] = true
+	var proies: int = vues_p.size()
+	verif(taxons.size() >= 12 and proies >= 4 and F["chasseurs_nuit"].size() >= 1 and str(D.biome(D.TEST).get("id", "")) == D.TEST
+		and not (t.get("herbier", {}).get("plantes", {}) as Dictionary).is_empty(),
+		"le monde test se lit sans réseau : %d créatures du tireur, dont %d proies et %d chasseurs de nuit que le jeu joue, et un herbier" % [
+		taxons.size(), proies, F["chasseurs_nuit"].size()])
+	# (chacune se dessine : un corps, des yeux ; les pattes qui la portent ont leurs os, sinon elle ondule)
+	var vues := {}
+	var ratees := []
+	var pattes := 0
+	var sans := 0
+	var plans := {}
+	var peaux := {}
+	for k in ["proies_jour", "proies_nuit", "rodeurs", "chasseurs_nuit"]:
+		for e in F[k]:
+			var l: Dictionary = e["lignee"]
+			if vues.has(l["id"]):
+				continue
+			vues[l["id"]] = true
+			var plan: Dictionary = l["plan"]
+			var c: Dictionary = plan["corps"]["tireur"]
+			var d: Dictionary = B.lire(l, B.largeur_de(float(plan["masse_kg"]), B.est_chasseur(plan)))
+			var porte: int = (c["membres"] as Array).filter(func(x): return (str(x["genre"]) == "patte" and bool(x.get("appui", false))) or str(x["genre"]) == "os-aile").size()
+			if d.is_empty() or (d.get("yeux", []) as Array).is_empty() or (d["pattes"] as Array).size() != porte or bool(d["sans_pattes"]) != (porte == 0) \
+					or (d["pattes"] as Array).any(func(q): return (q["pts"] as PackedVector2Array).size() < 3):
+				ratees.append(str(l["id"]))
+			pattes += porte
+			sans += 1 if porte == 0 else 0
+			plans[str(c.get("plan", ""))] = true
+			peaux[str(c["robe"]["tegument"])] = true
+	verif(ratees.is_empty() and vues.size() >= 12 and plans.size() >= 4 and peaux.size() >= 2,
+		"chacune de ses %d bêtes se dessine avec son squelette et sa robe : %d pattes qui portent, leurs os donnés au jeu ; %d sans patte, qui ondulent ; %d plans de corps, %d sortes de peau%s" % [
+		vues.size(), pattes, sans, plans.size(), peaux.size(), "" if ratees.is_empty() else " — ratées : " + ", ".join(PackedStringArray(ratees))])
+	# (l'écran-titre : seulement si on l'a demandé — ?tireur, -- --tireur)
+	var sans_lui: Array = jeu._lieux_du_titre()
+	jeu.test_propose = true
+	var avec_lui: Array = jeu._lieux_du_titre()
+	jeu.test_propose = false
+	verif(not sans_lui.any(func(x): return str(x["id"]) == D.TEST) and avec_lui.any(func(x): return str(x["id"]) == D.TEST) and avec_lui.size() == sans_lui.size() + 1,
+		"l'écran-titre ne le propose pas ; demandé (?tireur au bout de l'adresse, -- --tireur), il s'ajoute au monde d'Orvane")
+	# (rien n'en part : ce qu'on y fait à une bête n'est pas compté, et aucun lot ne se clôt)
+	var avant: int = Orvane.en_cours()
+	var etait: bool = jeu.monde_test
+	jeu.monde_test = true
+	jeu._compter(str(taxons[0]["id"]), D.TEST, "rencontre")
+	jeu._compter(str(taxons[0]["id"]), D.TEST, "prelevement", 1.0, "", "", "", "melee")
+	var compte_test: int = Orvane.en_cours() - avant
+	var permis_test: bool = jeu.lots.permis()
+	jeu.monde_test = etait
+	verif(compte_test == 0 and not permis_test, "une partie dans le monde test ne compte rien pour Orvane (%d événement) et ne clôt aucun lot" % compte_test)
 
 
 # le lieu sans bord, à part : ses noms ne se mêlent pas à ceux de la partie d'avant

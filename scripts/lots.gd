@@ -35,8 +35,9 @@ func _ready() -> void:
 
 
 # le jeu envoie-t-il ? Sa clé, une vraie partie (l'essai, seulement vers son faux service), les bêtes du monde tel qu'il est
+# (pas une mémoire forcée, pas le monde test du tireur)
 func permis() -> bool:
-	if jeu == null or Orvane.cle_jeu == "" or jeu.donnees.memoire_forcee != "":
+	if jeu == null or Orvane.cle_jeu == "" or jeu.donnees.memoire_forcee != "" or jeu.monde_test:
 		return false
 	if jeu.essai != null:
 		return vers != "" and Orvane.supabase_url == vers
