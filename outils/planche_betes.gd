@@ -4,9 +4,9 @@ extends SceneTree
 # rangées de la plus légère à la plus lourde, avec la veilleuse pour l'échelle (22 × 44). Deux images : l'une comme on la voit
 # en jouant (la caméra grossit 1,35 fois), l'autre agrandie pour regarder le trait. Et la liste, dans l'ordre, à l'écran.
 #   outils/godot.sh --headless --path . -s outils/planche_betes.gd -- [--lieu foret] [--forme hexapode] [--id tiskata,dunvi]
-#       [--sortie /tmp/planche] [--colonnes 6] [--agrandi 3] [--tout] [--os]
+#       [--sortie /tmp/planche] [--colonnes 6] [--agrandi 3] [--tout]
 # --lieu tireur : le monde test du tireur (donnees/tireur.json) ; --tout : aussi les bêtes que le jeu ne joue pas (moins de
-# 200 g, ou qui ne font que voler ou nager) ; --os : le squelette par-dessus le dessin, pour les formes qui le donnent.
+# 200 g, ou qui ne font que voler ou nager).
 # Écrit <sortie>_jeu.png et <sortie>_agrandi.png.
 
 const Bestiaire := preload("res://scripts/bestiaire.gd")
@@ -31,7 +31,6 @@ func _init() -> void:
 	var colonnes := int(_arg("--colonnes", "6"))
 	var agrandi := float(_arg("--agrandi", "3"))
 	var tout := OS.get_cmdline_user_args().has("--tout")
-	var os := OS.get_cmdline_user_args().has("--os")
 	var vus := {}
 	var betes := []
 	for lieu in lieux:
@@ -52,9 +51,6 @@ func _init() -> void:
 			# (--tout : aussi celles que le jeu ne joue pas — moins de 200 g, ou qui ne vont ni à pied ni en rampant)
 			if not tout and (float(p.get("masse_kg", 0.0)) < 0.2 or not p.get("locomotion", []).any(func(l): return TERRE.has(l))):
 				continue
-			# (--os : le squelette par-dessus le dessin, pour les formes qui le donnent — scripts/bestiaire_tireur.gd)
-			if os:
-				p["montrer_os"] = true
 			var c: Dictionary = p.get("corps", {})
 			if forme != "" and str(c.get("forme", "")) != forme:
 				continue

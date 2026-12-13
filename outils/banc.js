@@ -85,14 +85,30 @@ const taille = ['index.json', ...lieux.flatMap(b => [`biomes/${b}.json`, `silhou
 verif(taille < 4e6, `le tout pèse ${Math.round(taille / 1024)} Ko (moins de 4 Mo)`);
 
 // le monde test (donnees/tireur.json, outils/tireur.js) : des créatures tirées par le tireur, pas des lignées d'Orvane. S'il est
-// là, il se joue (des proies, des chasseurs de nuit), chacune a son squelette et sa robe, et l'export web l'emporte
+// là : chacune porte un plan de corps dans les mots de Lisière (une forme du jeu, ses réglages, ses organes, sa robe), ses
+// proportions sont celles des bêtes d'Orvane (aucun réglage hors de ce que porte une lignée de la même forme), il se joue (des
+// proies, des chasseurs de nuit) et l'export web l'emporte
 if (fs.existsSync(path.join(JEU, 'donnees/tireur.json'))) {
   const T = lireJ('donnees/tireur.json'), tx = T.lieu?.taxons || [], Ft = faune({ taxons: tx }, 'tireur');
-  const incompletes = tx.filter(t => { const c = t.plan?.corps, k = c?.tireur; return c?.forme !== 'tireur' || !(k?.ligne?.length >= 4) || !Array.isArray(k.membres) || !k.robe?.tegument || !k.robe?.couleurs || !(k.boite?.length === 4) || !k.reperes; }).map(t => t.id);
-  const sansOs = tx.flatMap(t => (t.plan.corps.tireur?.membres || []).filter(m => m.genre === 'patte' && m.appui && !(m.pts?.length >= 4 && m.larg?.length >= 3)).map(() => t.id));
-  verif(tx.length >= 12 && !incompletes.length && !sansOs.length && T.index?.biomes?.[0]?.id === 'tireur' && T.lieu?.biome?.id === 'tireur' && Object.keys(T.herbier?.plantes || {}).length > 0,
-    `le monde test du tireur : ${tx.length} créatures (graines ${(T.tireur?.graines || []).join(', ')}), chacune avec son squelette posé et sa robe, un décor (${T.tireur?.decor}) et son herbier` + (incompletes.length ? ` ; incomplètes : ${incompletes.slice(0, 6).join(', ')}` : ''));
-  verif(Ft.proies_jour.length >= 3 && Ft.chasseurs_nuit.length >= 1 && /donnees\/\*\.json/.test(lire('export_presets.cfg')) && fs.statSync(path.join(JEU, 'donnees/tireur.json')).size < 6e5,
+  const FORMES_JEU = ['quadrupede', 'bipede', 'oiseau', 'serpent'], REGLAGES = ['long', 'haut', 'cou', 'tete', 'queue'], med = v => [...v].sort((x, y) => x - y)[Math.floor(v.length / 2)];
+  const canon = {}, vus = new Set();
+  for (const l of lieux) for (const t of lireJ(`donnees/biomes/${l}.json`).taxons || []) {
+    const c = t.plan?.corps; if (!c?.forme || vus.has(t.id)) continue; vus.add(t.id);
+    for (const k of REGLAGES) if (Number.isFinite(c[k])) ((canon[c.forme] = canon[c.forme] || {})[k] = canon[c.forme][k] || []).push(c[k]);
+  }
+  const incompletes = tx.filter(t => { const c = t.plan?.corps; return !FORMES_JEU.includes(c?.forme) || REGLAGES.some(k => !Number.isFinite(c[k])) || !Array.isArray(c.organes) || !c.tegument
+    || !['robe', 'sombre', 'ventre', 'oeil'].every(k => c.couleurs?.[k]?.length === 3) || !c.tireur?.plan || !Array.isArray(c.tireur?.os) || !c.tireur?.mesures; }).map(t => t.id);
+  const hors = tx.flatMap(t => { const c = t.plan.corps, o = canon[c.forme] || {}; return REGLAGES.filter(k => o[k] && (c[k] < Math.min(...o[k]) - 1e-6 || c[k] > Math.max(...o[k]) + 1e-6)).map(k => `${t.id} ${k} ${c[k]}`); });
+  const formes = {}; for (const t of tx) formes[t.plan.corps.forme] = (formes[t.plan.corps.forme] || 0) + 1;
+  verif(tx.length >= 12 && !incompletes.length && T.index?.biomes?.[0]?.id === 'tireur' && T.lieu?.biome?.id === 'tireur' && Object.keys(T.herbier?.plantes || {}).length > 0,
+    `le monde test du tireur : ${tx.length} créatures (graines ${(T.tireur?.graines || []).join(', ')}), chacune traduite en plan de corps de Lisière (${Object.entries(formes).map(([f, k]) => `${k} ${f}`).join(', ')}), un décor (${T.tireur?.decor}) et son herbier`
+    + (incompletes.length ? ` ; incomplètes : ${incompletes.slice(0, 6).join(', ')}` : ''));
+  // (la tête, les pattes et le cou : là où le squelette du tireur s'écartait le plus du trait de Lisière)
+  const Q = tx.filter(t => t.plan.corps.forme === 'quadrupede').map(t => t.plan.corps), ecarts = ['tete', 'haut', 'cou'].map(k => [k, med(Q.map(c => c[k])), med(canon.quadrupede?.[k] || [0])]);
+  verif(!hors.length && Q.length >= 6 && ecarts.every(([, a, b]) => Math.abs(a - b) <= 0.2),
+    `ses proportions sont celles des bêtes d'Orvane : aucun réglage hors de ce que porte une lignée de la même forme ; chez ses ${Q.length} quadrupèdes, la médiane ` +
+    ecarts.map(([k, a, b]) => `${k} ${a.toFixed(2)} (Orvane ${b.toFixed(2)})`).join(', ') + (hors.length ? ` ; hors : ${hors.slice(0, 6).join(', ')}` : ''));
+  verif(Ft.proies_jour.length >= 3 && Ft.chasseurs_nuit.length >= 1 && /donnees\/\*\.json/.test(lire('export_presets.cfg')) && fs.statSync(path.join(JEU, 'donnees/tireur.json')).size < 3e5,
     `il se joue (${Ft.proies_jour.length} proies de jour, ${Ft.chasseurs_nuit.length} chasseurs de nuit), l'export web l'emporte, il pèse ${Math.round(fs.statSync(path.join(JEU, 'donnees/tireur.json')).size / 1024)} Ko`);
 }
 

@@ -158,31 +158,38 @@ Tant que le monde publié n'a pas de mémoire, on l'essaie à la main : `-- --me
 
 ## Le monde test du tireur
 
-Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les créatures du tireur (dépôt Fourretout, `tireur/`), qui tire des plans de corps, les passe au filtre de la physique et leur donne une robe. Il tient dans un seul fichier, `donnees/tireur.json` : 36 créatures de trois mondes du tireur (graines 95, 22 et 59), dont le jeu joue les 31 qui vont à pied ou en rampant et pèsent 200 g au moins (8 chassent). Le décor est emprunté à la lande gardée (ses axes, son temps, son herbier).
+Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les créatures du tireur (dépôt Fourretout, `tireur/`), qui tire des plans de corps, les passe au filtre de la physique et leur donne une robe. Il tient dans un seul fichier, `donnees/tireur.json` (84 Ko) : 36 créatures de trois mondes du tireur (graines 95, 22 et 59), dont le jeu joue les 31 qui vont à pied ou en rampant et pèsent 200 g au moins (8 chassent). Le décor est emprunté à la lande gardée (ses axes, son temps, son herbier).
 
 **L'ouvrir** : `?tireur` au bout de l'adresse du jeu dans un navigateur, ou `-- --tireur` hors navigateur : l'écran-titre propose alors « Le monde test du tireur » à côté du monde d'Orvane. Sans cela, il ne se propose pas. Une partie qui s'y joue **ne se garde pas, n'entre ni au record ni au tableau des scores, et n'envoie rien à Orvane** (`scripts/principal.gd`, `monde_test` ; `scripts/lots.gd`) : un message le dit au réveil et à la fin.
 
-**Chaque créature arrive avec son squelette et sa robe** (`plan.corps.forme` vaut `tireur`, `plan.corps.tireur` porte le reste) :
+**Chaque créature est traduite en plan de corps de Lisière** (`outils/tireur.js`) : elle arrive comme une lignée d'Orvane, avec une forme du jeu (`quadrupede`, `bipede`, `oiseau`, `serpent`), ses réglages (`long`, `haut`, `cou`, `tete`, `museau`, `oreilles`, `queue`), ses organes, son motif et ses couleurs. Ce sont donc les formes du jeu qui la dessinent (`scripts/bestiaire_*.gd`), à la même encre et aux mêmes proportions que les bêtes d'Orvane, et `scripts/bete.gd` la fait marcher comme elles.
 
-- le squelette posé au repos, vu de côté, en mètres : la ligne du corps du museau au bout de la queue et son rayon, et chaque membre avec ses articulations et ses largeurs ;
-- la robe : le tégument (poils, plumes, écailles, peau nue), les couleurs, l'ombrage du ventre, le dessin (taches, rosettes, rayures, losanges…), les marques, la tête (bec ou museau, oreilles, œil, crocs), les ornements (cornes, bois, crête, plaques, voile, crinière, huppe, fanon…), la queue.
+- **La forme** vient du plan de corps du tireur : deux paires de pattes ou plus, ou des nageoires, un quadrupède (trois paires de pattes se dessinent : `paires: 3`) ; une paire, un bipède, ou un oiseau s'il a un bec et des ailes de plumes ; aucune, un serpent (ailé s'il vole).
+- **Les proportions** : le squelette du tireur est celui d'un vrai animal (petite tête, long cou, longues pattes fines), le trait de Lisière est forcé (grosse tête, corps ramassé, pattes fortes). On ne garde donc du tireur que **le rang** de chaque mesure parmi ses créatures (sur 150 mondes, `--reference`), et on lui donne le réglage de même rang chez les lignées d'Orvane de la même forme (`donnees/biomes/`). La créature aux plus longues pattes du tireur a les pattes des plus hautes bêtes d'Orvane. Un tronc très court ne reçoit pas des pattes ou un cou qu'aucune lignée d'Orvane de cette longueur ne porte. Le banc vérifie qu'aucun réglage ne sort de ce que portent les bêtes d'Orvane.
+- **La robe** : les couleurs du tireur (flanc, dos, ventre, iris), son dessin ramené aux motifs du jeu (rayures, taches, bandes, masque, uni), ses ornements traduits en organes du jeu (cornes, bois, corne nasale, défenses, collerette, huppe, crête, voile, plaques, piquants, cuirasse, éventail, panache, massue, ailes, nageoires). `plan.corps.tireur` garde ce que le tireur a tiré, pour mémoire : sa graine, son plan, les os de chaque membre, ses mesures et leur rang, le texte de sa robe.
 
-`scripts/bestiaire_tireur.gd` la redessine à l'encre, comme le reste du bestiaire : le corps en trois morceaux (la queue, le tronc, le cou et la tête, sans couture entre eux), **les pattes qui portent données au jeu avec leurs os** (`scripts/bete.gd` les fait marcher, comme celles des bêtes d'Orvane), les bras, les ailes et les nageoires posés comme le tireur les pose, puis la peau, le dessin de la robe et les ornements. N'importe quel plan de corps passe : deux, quatre ou six pattes, des bras, des ailes de peau ou de plumes, pas de membre du tout.
+**Ce que les formes du jeu ont appris pour lui**, quatre réglages qu'aucune lignée d'Orvane ne porte, et sans lesquels rien ne change (les planches des neuf lieux gardés sont identiques au pixel près, avant et après) :
+
+- `corps.paires: 3` : une troisième paire de pattes sur un quadrupède (`scripts/bestiaire_quadrupede.gd`) ;
+- `corps.tegument` (`poils`, `plumes`, `ecailles`, `peau`) : ce qui couvre le corps, quelle que soit la tête (quadrupède, bipède, serpent) ;
+- l'organe `bec` (`droit`, `crochu`) : un bec sur une tête de quadrupède ou de bipède ;
+- `corps.couleurs.accent` : la couleur vive du tireur, quand il en a tiré une, sur les crêtes, les éventails et les collerettes (`scripts/bestiaire.gd`, `tons`).
 
 ```
-node outils/tireur.js [--graines 95,22,59] [--decor lande] [--fourretout ../Fourretout]   # refaire donnees/tireur.json (il faut le dépôt Fourretout à côté)
+node outils/tireur.js [--graines 95,22,59] [--decor lande] [--reference 150] [--fourretout ../Fourretout]   # refaire donnees/tireur.json (il faut le dépôt Fourretout à côté)
 outils/godot.sh --path . -- --tireur                         # jouer : l'écran-titre propose le monde test
-outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu tireur --tout --sortie /tmp/tireur   # toutes ses créatures en une image (--os : le squelette par-dessus)
+outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu tireur --tout --sortie /tmp/tireur   # toutes ses créatures en une image
 outils/godot.sh --path . -- --betes --lieu tireur --figees --image /tmp/tireur                 # celles que le jeu joue, dans le vrai jeu
 outils/film.sh /tmp/film -- --vitrine --lieu tireur --heure jour                               # une scène jouée toute seule, filmée
 ```
 
 **Ce que le jeu en fait, et ce qu'il ne fait pas :**
 
-- les couleurs sont ramenées aux pigments du carnet (`scripts/bestiaire.gd`, `tons`) : une robe vive du tireur sort plus sourde ;
-- les pattes sont plus charnues que le trait du tireur (de 1,15 à 1,8 fois sa largeur) ; une bête sans membre est reposée en ruban sinueux vu d'un peu haut, et épaissie jusqu'à trois fois, comme les serpents de Lisière : ce n'est plus la pose du tireur ;
-- les ailes, les bras et les nageoires ne bougent pas ; la voilure repliée d'une bête qui marche sur ses bras d'aile ne suit pas le bras qui marche ;
-- une bête qui vole sans patte pour la porter ondule au ras du sol, comme une bête sans pattes ; celles qui ne font que nager, et celles de moins de 200 g, ne sont pas jouées (la règle du jeu, `scripts/donnees.gd`) ;
+- les proportions sont celles du jeu, pas celles du squelette du tireur : seul l'ordre entre créatures est gardé ;
+- les couleurs sont ramenées aux pigments du carnet (`scripts/bestiaire.gd`, `tons`) : une robe vive du tireur sort plus sourde, et ses treize dessins de robe se réduisent aux quatre motifs du jeu ;
+- les bras ne se voient pas sur un quadrupède (un « centaure » a seulement le poitrail haut), un bipède à quatre bras en montre deux, et quatre paires de pattes se dessinent comme trois ;
+- le museau n'est pas tiré par le tireur : sa longueur est tirée de la bête, dans celles d'Orvane ; seules les bêtes à poils ont des oreilles ;
+- celles qui ne font que nager ou voler, et celles de moins de 200 g, ne sont pas jouées (la règle du jeu, `scripts/donnees.gd`) ;
 - la conduite est celle du jeu, d'après le régime, la masse et l'heure d'activité ; l'effectif, le tempérament et la perception sont posés par `outils/tireur.js`, pas mesurés ; il n'y a pas de mémoire.
 
 `outils/secours.js`, qui refait la copie gardée du monde d'Orvane, laisse `donnees/tireur.json` en place.

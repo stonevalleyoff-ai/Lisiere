@@ -355,13 +355,6 @@ func preparer(e: Dictionary, r: String, j, biome: String) -> void:
 		vitesse = R.NOIRE_VITESSE * (1.0 - R.NOIRE_CICATRICE_FREIN * float(int(plan.get("cicatrices", 0))))
 	# (ses empreintes : assez grande pour qu'on les voie, et des pattes pour les faire ; un chasseur marque plus longtemps)
 	var forme_ := str(plan.get("corps", {}).get("forme", "")) if typeof(plan.get("corps", {})) == TYPE_DICTIONARY else ""
-	if forme_ == "tireur":
-		# (une créature du tireur, scripts/bestiaire_tireur.gd : ses empreintes sont celles des pattes qui la portent)
-		var paires := 0
-		for x in plan["corps"].get("tireur", {}).get("membres", []):
-			if str(x.get("genre", "")) == "patte" and bool(x.get("appui", false)) and not bool(x.get("loin", false)):
-				paires += 1
-		forme_ = "quadrupede" if paires >= 2 else ("bipede" if paires == 1 else "")
 	if role != "echo" and largeur >= 58.0 and forme_ in ["quadrupede", "bipede", "oiseau"]:
 		_trace_pas = largeur * (0.46 if forme_ == "quadrupede" else 0.36)
 		_trace_taille = largeur * 0.05

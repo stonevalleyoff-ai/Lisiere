@@ -4095,7 +4095,7 @@ func _la_memoire(F: Dictionary, f) -> void:
 
 
 # le monde test du tireur (donnees/tireur.json, outils/tireur.js) : des créatures tirées par le tireur, pas des lignées
-# d'Orvane. Il se lit sans réseau, chacune de ses bêtes se dessine avec son squelette et sa robe (scripts/bestiaire_tireur.gd),
+# d'Orvane, traduites en plans de corps de Lisière. Il se lit sans réseau, chacune de ses bêtes est dessinée par une forme du jeu,
 # l'écran-titre ne le propose que si on le demande, et une partie qui s'y joue ne compte rien pour Orvane
 func _le_monde_test() -> void:
 	print("7 bis. Le monde test du tireur")
@@ -4117,10 +4117,13 @@ func _le_monde_test() -> void:
 		and not (t.get("herbier", {}).get("plantes", {}) as Dictionary).is_empty(),
 		"le monde test se lit sans réseau : %d créatures du tireur, dont %d proies et %d chasseurs de nuit que le jeu joue, et un herbier" % [
 		taxons.size(), proies, F["chasseurs_nuit"].size()])
-	# (chacune se dessine : un corps, des yeux ; les pattes qui la portent ont leurs os, sinon elle ondule)
+	# (chacune est dessinée par une forme du jeu, comme une bête d'Orvane : un corps, des yeux, des pattes qui marchent —
+	# quatre, six pour celle qui en a trois paires, deux pour un bipède, aucune pour celle qui rampe : elle ondule)
+	var formes_jeu := ["quadrupede", "bipede", "oiseau", "serpent"]
 	var vues := {}
 	var ratees := []
-	var pattes := 0
+	var par_forme := {}
+	var six := 0
 	var sans := 0
 	var plans := {}
 	var peaux := {}
@@ -4131,19 +4134,22 @@ func _le_monde_test() -> void:
 				continue
 			vues[l["id"]] = true
 			var plan: Dictionary = l["plan"]
-			var c: Dictionary = plan["corps"]["tireur"]
+			var c: Dictionary = plan["corps"]
+			var forme := str(c.get("forme", ""))
 			var d: Dictionary = B.lire(l, B.largeur_de(float(plan["masse_kg"]), B.est_chasseur(plan)))
-			var porte: int = (c["membres"] as Array).filter(func(x): return (str(x["genre"]) == "patte" and bool(x.get("appui", false))) or str(x["genre"]) == "os-aile").size()
-			if d.is_empty() or (d.get("yeux", []) as Array).is_empty() or (d["pattes"] as Array).size() != porte or bool(d["sans_pattes"]) != (porte == 0) \
+			var porte := 0 if forme == "serpent" else (2 if forme != "quadrupede" else (6 if int(c.get("paires", 2)) >= 3 else 4))
+			if not formes_jeu.has(forme) or d.is_empty() or (d.get("yeux", []) as Array).is_empty() or (d["pattes"] as Array).size() != porte or bool(d["sans_pattes"]) != (porte == 0) \
 					or (d["pattes"] as Array).any(func(q): return (q["pts"] as PackedVector2Array).size() < 3):
-				ratees.append(str(l["id"]))
-			pattes += porte
+				ratees.append("%s (%s, %d pattes dessinées pour %d)" % [l["id"], forme, (d.get("pattes", []) as Array).size(), porte])
+			par_forme[forme] = int(par_forme.get(forme, 0)) + 1
+			six += 1 if porte == 6 else 0
 			sans += 1 if porte == 0 else 0
-			plans[str(c.get("plan", ""))] = true
-			peaux[str(c["robe"]["tegument"])] = true
-	verif(ratees.is_empty() and vues.size() >= 12 and plans.size() >= 4 and peaux.size() >= 2,
-		"chacune de ses %d bêtes se dessine avec son squelette et sa robe : %d pattes qui portent, leurs os donnés au jeu ; %d sans patte, qui ondulent ; %d plans de corps, %d sortes de peau%s" % [
-		vues.size(), pattes, sans, plans.size(), peaux.size(), "" if ratees.is_empty() else " — ratées : " + ", ".join(PackedStringArray(ratees))])
+			plans[str(c.get("tireur", {}).get("plan", ""))] = true
+			peaux[str(c.get("tegument", ""))] = true
+	verif(ratees.is_empty() and vues.size() >= 12 and par_forme.size() >= 3 and six >= 1 and plans.size() >= 4 and peaux.size() >= 2 and not peaux.has(""),
+		"chacune de ses %d bêtes est dessinée par une forme du jeu, comme une bête d'Orvane (%s) : %d à six pattes, %d sans patte, qui ondulent ; %d plans de corps du tireur, %d sortes de peau%s" % [
+		vues.size(), ", ".join(PackedStringArray(par_forme.keys().map(func(f): return "%d %s" % [par_forme[f], f]))), six, sans, plans.size(), peaux.size(),
+		"" if ratees.is_empty() else " — ratées : " + ", ".join(PackedStringArray(ratees))])
 	# (l'écran-titre : seulement si on l'a demandé — ?tireur, -- --tireur)
 	var sans_lui: Array = jeu._lieux_du_titre()
 	jeu.test_propose = true
