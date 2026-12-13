@@ -231,9 +231,11 @@ class Fin extends Control:
 			for id in jeu.vues:
 				liste.append({"id": id, "nom": str(jeu.vues[id]), "n": int(jeu.rencontres.get(id, 0)), "chasse": int(jeu.prelevements.get(id, 0)),
 					"lignee": lignees.get(str(id), {}), "dit": Donnees.dire_memoire(memoires.get(str(id), {}))})
-				# (dans le monde test, à la place : de qui la bête descend)
+				# (dans le monde test, à la place : ce que sa population est devenue pendant la partie (scripts/evolution.gd) ;
+				# et, si rien n'a bougé, de qui la bête descend)
 				if test and liste[-1]["dit"] == "":
-					liste[-1]["dit"] = Donnees.dire_ascendance(liste[-1]["lignee"])
+					var evo: String = jeu.evolution.dire(str(id)) if "evolution" in jeu and jeu.evolution != null else ""
+					liste[-1]["dit"] = evo if evo != "" else Donnees.dire_ascendance(liste[-1]["lignee"])
 			_planches.remplir(liste, str(jeu.biome))
 		else:
 			_lieu.text = ""

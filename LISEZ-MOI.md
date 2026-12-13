@@ -206,10 +206,45 @@ outils/film.sh /tmp/film -- --vitrine --lieu tireur [--epoque 36] --heure jour  
 - le museau n'est pas tiré par le tireur : sa longueur est tirée de la bête, dans celles d'Orvane ; seules les bêtes à poils ont des oreilles ;
 - celles qui ne font que nager ou voler, et celles de moins de 200 g, ne sont pas jouées (la règle du jeu, `scripts/donnees.gd`) ;
 - la conduite est celle du jeu, d'après le régime, la masse et l'heure d'activité ; l'effectif, le tempérament et la perception sont posés par `outils/tireur.js`, pas mesurés ; il n'y a pas de mémoire ;
-- **rien n'évolue pendant une partie, ni d'une partie à l'autre** : l'histoire est calculée d'avance, et on en joue un moment. Ce que le joueur fait aux bêtes ne pèse pas sur elle ;
+- **l'histoire est calculée d'avance**, et on en joue un moment : ce que le joueur fait aux bêtes ne pèse pas sur elle. Pendant une partie, seules la méfiance et la taille des populations bougent (l'essai décrit plus bas), et rien n'en est gardé d'une partie à l'autre ;
 - dans l'histoire, le tri se fait par une note (six facteurs posés dans `tireur/selection.js`), pas par ce que les bêtes vivent dans le jeu ;
 - le décor (la lande, son climat, ses plantes) est le même à toutes les époques ; seule la robe d'une bête suit le climat de son époque ;
 - les trois mondes sont joués ensemble, dans un seul lieu : chacun a son histoire, ses crises et ses survivants.
+
+### L'évolution en direct (un essai)
+
+Dans le monde test, et là seulement, deux traits de chaque population glissent d'une aube à l'autre, sous ce que la partie leur fait : **la méfiance** (de quelle distance une bête fuit) et **la taille** (sa longueur, donc sa masse, ce qu'elle encaisse, ce qu'elle donne de viande, et son dessin). C'est `scripts/evolution.gd`.
+
+- **Chaque bête qui naît** tire son audace et sa taille autour de la moyenne de sa population : dans un troupeau, aucune n'est pareille (6 % d'écart-type en longueur ; la méfiance va de 0,06 à 0,62 autour de 0,25).
+- **Celles qui meurent décident** : celles que la veilleuse tue ou prend au piège, celles que la foudre ou l'incendie emportent. À l'aube, on compare les survivantes à toutes celles de la journée ; la population en garde la moitié (l'héritabilité), et la génération suivante naît autour de la nouvelle moyenne. C'est l'équation de l'éleveur : réponse = héritabilité × écart de sélection.
+- **Le temps trie aussi**, mais par une règle posée, pas par ce qui se voit : une nuit glaciale emporte surtout les petites, un jour de canicule surtout les grosses (jusqu'à 35 % d'une population à la pire nuit).
+- **Ce qu'on en voit** : un message à l'aube (« Luzanas : celles que tu as prises étaient plus grosses que les autres. Celles qui naissent seront plus petites. »), les bêtes elles-mêmes (elles se dessinent à leur taille, par crans de 4 %), et une ligne sous chaque bête dans le carnet de fin de partie (« fuit de 9 % plus loin · 5 % plus petite »).
+
+**Ce que l'essai force :** une nuit y vaut trois générations (`GENERATIONS`). Au rythme du réel, on ne verrait rien en une partie.
+
+**Ce que la chasse trie vraiment.** Mesuré avec de vraies bêtes du jeu et une chasseuse scriptée, sur 8 nuits et 3 graines (`-- --essai --seulement mesure-evolution 8 <chasseuse> <graine>`). L'écart est celui des bêtes tuées à toutes celles de la journée, en écarts-types.
+
+| la chasseuse | tuées / vues | plus hardies que les autres | plus grosses que les autres |
+| --- | --- | --- | --- |
+| va à la plus proche et la poursuit (`proche`) | 347 / 2 042 | +0,03 | +0,04 |
+| ne court pas plus de 4 s après une bête qui fuit (`courte:4`) | 204 / 1 487 | +0,12 | +0,06 |
+| prend la plus grosse de sa lignée (`trophee`) | 106 / 1 247 | +0,01 | **+0,58** |
+| la nuit, ne bouge pas et frappe les chasseurs qui viennent (`defense`) | 1 337 / 1 481 | +0,01 | 0,00 |
+
+- **Poursuivre ne trie rien** : la veilleuse court à 165 pixels par seconde, la plupart des proies à 100 ou 115. Fuir de plus loin ne sauve pas une bête, et les tuées ne sont ni plus hardies ni plus grosses que les autres. La population ne fait alors que dériver, au hasard des deux ou trois bêtes prises par lignée.
+- **Ne pas s'acharner** trie peut-être un peu la méfiance (+0,12 écart-type), mais c'est dans le bruit de la mesure (± 0,07).
+- **Choisir la plus grosse trie nettement** : en 8 nuits, la lignée la plus chassée (11 tuées sur 47 vues) a perdu 16 % en longueur, les autres de 2 à 7 %.
+- **La nuit, se défendre ne trie rien** : 9 chasseurs sur 10 qui viennent y meurent, hardis ou non (la chasseuse scriptée ne meurt pas).
+- En marchant sans poursuivre, on ne tue rien : toutes fuient avant qu'on soit à portée de lance.
+
+**Les limites :**
+
+- le nombre de générations par nuit, l'héritabilité (0,5), l'écart-type de la taille et la règle du temps sont posés à la main ;
+- on ne suit que deux traits, par leur moyenne : la variété dans une population ne change pas, et il n'y a ni gènes ni mutations ;
+- la taille ne change que la masse, les points de vie, la viande et le dessin ; la vitesse et le flair restent ceux de la lignée ;
+- au premier soir, les bêtes du monde test ont une méfiance de 0,25 : elles fuient d'un peu plus loin qu'avant cet essai (16 % en moyenne) ;
+- le réseau de physiologie des trois corps n'est pas dans Lisière : une population qui rapetisse ne reçoit pas le métabolisme ni la longévité de sa nouvelle taille ;
+- rien n'en est gardé d'une partie à l'autre, et rien n'en part vers Orvane.
 
 `outils/secours.js`, qui refait la copie gardée du monde d'Orvane, laisse `donnees/tireur.json` en place.
 

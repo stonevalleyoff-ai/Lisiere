@@ -86,7 +86,7 @@ func _lancer() -> void:
 	print("Lisière — l'essai")
 	jeu.donnees.hors_ligne_force = not ("--en-ligne" in OS.get_cmdline_user_args())
 	await jeu.donnees.charger_index()
-	# (--seulement cueillette | faim | collet : une partie seule, pour la mettre au point vite ; c'est l'essai entier qui fait foi)
+	# (--seulement cueillette | faim | collet | evolution : une partie seule, pour la mettre au point vite ; c'est l'essai entier qui fait foi)
 	var args_e: PackedStringArray = OS.get_cmdline_user_args()
 	if "--seulement" in args_e:
 		var quoi: String = args_e[args_e.find("--seulement") + 1] if args_e.find("--seulement") + 1 < args_e.size() else "cueillette"
@@ -102,6 +102,13 @@ func _lancer() -> void:
 			"dessin":
 				await jeu._commencer("foret")
 				_le_dessin_de_la_flore()
+			"evolution":
+				await _l_evolution_en_direct()
+			"mesure-evolution":
+				# (une mesure, pas une vérification : -- --essai --seulement mesure-evolution [nuits] [chasseur] [graine])
+				var i_me := args_e.find("mesure-evolution")
+				await _mesurer_l_evolution(int(args_e[i_me + 1]) if i_me + 1 < args_e.size() else 8, str(args_e[i_me + 2]) if i_me + 2 < args_e.size() else "proche",
+					int(args_e[i_me + 3]) if i_me + 3 < args_e.size() else 1)
 			_:
 				await _la_cueillette_nourriciere()
 				await _les_retouches()
@@ -652,6 +659,7 @@ func _lancer() -> void:
 	verif(not jeu.ui._reprise.visible and jeu.ui._entrer.principal, "effacée, l'écran-titre ne propose plus que d'entrer dans la nuit")
 	_les_pattes()
 	_le_monde_test()
+	await _l_evolution_en_direct()
 	await _lieu_sans_bord()
 	await _la_flore()
 	await _la_repartition()
@@ -4251,6 +4259,287 @@ func _le_monde_test() -> void:
 	verif(compte_test == 0 and not permis_test, "une partie dans le monde test ne compte rien pour Orvane (%d événement) et ne clôt aucun lot" % compte_test)
 
 
+# l'évolution en direct, dans le monde test (scripts/evolution.gd) : à part, dans une partie à elle. On y fait naître des
+# troupeaux, on en tue une part choisie, on passe l'aube, et on regarde ce qui naît ensuite
+func _l_evolution_en_direct() -> void:
+	print("7 ter. L'évolution en direct, dans le monde test")
+	var D = jeu.donnees
+	var etait_epoque: int = D.epoque_test
+	D.epoque_test = 0
+	await jeu._commencer(D.TEST)
+	var E = jeu.evolution
+	verif(jeu.en_partie and jeu.monde_test and E != null and E.is_inside_tree() and E.lignees.size() >= 20 and E.nuit == 0,
+		"une partie dans le monde test suit ses populations (%d lignées), au premier soir" % (E.lignees.size() if E != null else 0))
+	if E == null:
+		D.epoque_test = etait_epoque
+		return
+	E._r.seed = 20261213
+	var jo = jeu.joueur
+	# (une proie de jour assez grosse pour que sa taille se voie, et une autre qu'on ne touchera pas)
+	var proies: Array = jeu.faune["proies_jour"].filter(func(x): return float(x["masse"]) >= 3.0 and float(x["masse"]) <= 400.0)
+	if proies.size() < 2:
+		proies = jeu.faune["proies_jour"]
+	var e: Dictionary = proies[0]
+	var autre: Dictionary = proies[1] if proies.size() > 1 else jeu.faune["chasseurs_nuit"][0]
+	var id := str(e["id"])
+	var vider := func() -> void:
+		for b in jeu.get_tree().get_nodes_in_group("betes"):
+			b.remove_from_group("betes")
+			b.queue_free()
+		for k in E.lignees:
+			E.lignees[k]["cohorte"] = []
+	var troupeau := func(n_: int) -> Array:
+		var l := []
+		for i in n_:
+			l.append(jeu._creer(e, "proie", jo.position + Vector2(260.0 + 14.0 * float(i), 180.0)))
+		return l
+	var moy := func(l: Array, f: Callable) -> float:
+		var s_ := 0.0
+		for b in l:
+			s_ += float(f.call(b))
+		return s_ / maxf(1.0, float(l.size()))
+	var fuite := func(b) -> float: return b._distance_fuite(true)
+	var masse := func(b) -> float: return b.masse
+	vider.call()
+	# 1. un troupeau : chacune a sa taille et son audace, autour de celles de sa population
+	var t0 := Time.get_ticks_msec()
+	var a: Array = troupeau.call(40)
+	var ms := Time.get_ticks_msec() - t0
+	var largeurs := {}
+	var masses: Array = a.map(func(b): return float(b.masse))
+	var craintes: Array = a.map(func(b): return float(b.crainte))
+	var kit := true
+	for b in a:
+		largeurs[int(round(b.largeur * 4.0))] = true
+		# (sa méfiance à elle : celle de sa population, moins le pas du kit fois son audace — Orvane.individu)
+		var attendue := 1.0 / (1.0 + exp(-(log(E.MEFIANCE_0 / (1.0 - E.MEFIANCE_0)) - E.PAS_AUDACE * float(b.ecart))))
+		kit = kit and absf(float(b.crainte) - attendue) < 0.0005 and b.has_meta("evo")
+	var m0: float = float(e["masse"])
+	verif(kit and masses.min() < m0 * 0.85 and masses.max() > m0 * 1.15 and craintes.min() < 0.15 and craintes.max() > 0.4 and largeurs.size() >= 3 and largeurs.size() <= 9
+		and E.lignees[id]["cohorte"].size() == 40,
+		"un troupeau de %s (40) : chacune a sa taille (de %.1f à %.1f kg, %d tailles de dessin) et sa méfiance (de %.2f à %.2f), autour de celles de sa population ; dessiné en %d ms" % [
+		str(E.lignees[id]["nom"]), masses.min(), masses.max(), largeurs.size(), craintes.min(), craintes.max(), ms])
+	var fuite0: float = moy.call(a, fuite)
+	var masse0: float = moy.call(a, masse)
+	# 2. elle tue les dix qui se laissent le mieux approcher : celles qui naissent ensuite fuient de plus loin
+	a.sort_custom(func(x, y): return float(x.crainte) < float(y.crainte))
+	var chassees0: int = jeu.chassees
+	for i in 10:
+		a[i].blesser(9999.0, jo.position)
+	jeu._aube()
+	var apres: Dictionary = E.etat(id)
+	var gardees: int = E.lignees[id]["cohorte"].size()
+	vider.call()
+	var b2: Array = troupeau.call(40)
+	var fuite1: float = moy.call(b2, fuite)
+	verif(jeu.chassees == chassees0 + 10 and E.nuit == 1 and float(apres["mefiance"]) > E.MEFIANCE_0 + 0.03 and float(apres["fuite"]) > 1.02 and fuite1 > fuite0 * 1.02
+		and gardees == 30 and absf(float(apres["taille"])) < 0.03 and E.dire(id).begins_with("fuit de "),
+		"elle tue les dix plus hardies : à l'aube, la méfiance de leur population passe de %.2f à %.2f, et le troupeau qui naît fuit de %d %% plus loin (%d → %d pixels) ; les 30 autres sont encore là (« %s »)" % [
+		E.MEFIANCE_0, float(apres["mefiance"]), roundi((fuite1 / fuite0 - 1.0) * 100.0), roundi(fuite0), roundi(fuite1), E.dire(id)])
+	# 3. elle tue les dix plus grosses : celles qui naissent ensuite sont plus petites, encaissent moins, donnent moins
+	b2.sort_custom(func(x, y): return float(x.masse) > float(y.masse))
+	for i in 10:
+		b2[i].blesser(9999.0, jo.position)
+	var dits: Array = E.aube()
+	var apres2: Dictionary = E.etat(id)
+	vider.call()
+	var b3: Array = troupeau.call(40)
+	var masse1: float = moy.call(b3, masse)
+	var pv := func(b) -> float: return b.pv_max
+	verif(float(apres2["taille"]) < -0.01 and masse1 < masse0 * 0.97 and float(moy.call(b3, pv)) < float(moy.call(a, pv)) and dits.size() >= 1 and str(dits[0]).contains("plus grosses que les autres")
+		and E.dire(id).contains("plus petite"),
+		"elle tue les dix plus grosses : la population rapetisse de %.1f %% en longueur, le troupeau qui naît pèse %.1f kg au lieu de %.1f (« %s »)" % [
+		(1.0 - float(apres2["longueur"])) * 100.0, masse1, masse0, str(dits[0]) if dits.size() > 0 else "?"])
+	# 4. sans mort, rien ne bouge ; une population qu'elle n'a pas touchée non plus
+	var avant3 := [float(E.lignees[id]["logit"]), float(E.lignees[id]["taille"])]
+	var dits3: Array = E.aube()
+	var l_autre: Dictionary = E.lignees[str(autre["id"])]
+	verif(dits3.is_empty() and float(E.lignees[id]["logit"]) == avant3[0] and float(E.lignees[id]["taille"]) == avant3[1]
+		and float(l_autre["taille"]) == 0.0 and float(l_autre["logit"]) == float(l_autre["logit0"]) and E.dire(str(autre["id"])) == "",
+		"une journée sans mort ne change rien, et une population qu'elle n'a pas touchée (%s) est restée ce qu'elle était" % str(l_autre["nom"]))
+	# 5. le temps trie aussi : une nuit glaciale emporte surtout les petites, un jour brûlant les grosses
+	vider.call()
+	troupeau.call(40)
+	var t_avant: float = float(E.lignees[id]["taille"])
+	E.noter_air(0.05)
+	var dits_froid: Array = E.aube()
+	var t_froid: float = float(E.lignees[id]["taille"])
+	var morts_froid: int = int((E.lignees[id]["suite"] as Array)[-1]["temps"])
+	vider.call()
+	troupeau.call(40)
+	E.noter_air(0.95)
+	var dits_chaud: Array = E.aube()
+	var t_chaud: float = float(E.lignees[id]["taille"])
+	verif(t_froid > t_avant + 0.004 and t_chaud < t_froid - 0.004 and morts_froid >= 4 and morts_froid <= 28
+		and dits_froid.any(func(x): return str(x).contains("la nuit froide")) and dits_chaud.any(func(x): return str(x).contains("la chaleur")),
+		"une nuit glaciale en emporte %d sur 40, surtout des petites (la taille remonte de %.1f %%) ; un jour brûlant, surtout des grosses (elle redescend de %.1f %%)" % [
+		morts_froid, (exp(t_froid - t_avant) - 1.0) * 100.0, (1.0 - exp(t_chaud - t_froid)) * 100.0])
+	# 6. ce qui n'évolue pas : un écho ; et le carnet de fin de partie le dit, sous la bête
+	var echo_: Dictionary = E.individu(e, "echo")
+	var vues_g: Dictionary = jeu.vues
+	var renc_g: Dictionary = jeu.rencontres
+	jeu.vues = {id: e["nom"], str(autre["id"]): autre["nom"]}
+	jeu.rencontres = {id: 3, str(autre["id"]): 1}
+	jeu.ui._fin.remplir("Essai", "", "", jeu)
+	var dits_c: Array = (jeu.ui._fin._planches._betes as Array).map(func(q): return str(q.get("dit", "")))
+	jeu.vues = vues_g
+	jeu.rencontres = renc_g
+	verif(not echo_.has("evo") and dits_c.size() == 2 and dits_c[0] == E.dire(id) and dits_c[0] != ""
+		and (dits_c[1] == "une survivante de l'extinction" or dits_c[1].begins_with("descend de ")),
+		"le carnet de fin de partie dit ce que la population est devenue (« %s ») ; pour celle qui n'a pas bougé, de qui elle descend (« %s »)" % [dits_c[0], dits_c[1] if dits_c.size() > 1 else "?"])
+	vider.call()
+	D.epoque_test = etait_epoque
+
+
+# UNE MESURE, pas une vérification (-- --essai --seulement mesure-evolution [nuits] [chasseur] [graine]) : ce que la chasse trie
+# vraiment. De vraies bêtes du monde test, que le jeu fait vivre (leur _process, pas à pas), et une chasseuse scriptée qui
+# marche vers une proie et frappe à la lance quand elle la touche ; à chaque aube, le jeu fait le reste (scripts/evolution.gd).
+# chasseur : « proche » (elle va à la plus proche et la poursuit), « approche » (à la plus proche, mais elle ne court pas après
+# une bête qui fuit : elle ne prend que celles qui se laissent approcher), « grosse » (à la plus grosse qu'elle voit, et la
+# poursuit), « trophee » (à celle qui est la plus grosse pour sa lignée, et la poursuit), « courte:N » (à la plus proche, mais
+# elle ne court pas plus de N secondes après une bête qui fuit), « defense » (la nuit : elle ne bouge pas, et frappe les
+# chasseurs qui viennent à elle), « aucun » (elle ne chasse pas).
+# Imprime, nuit après nuit, qui est mort (son audace, sa taille, auprès de celles du troupeau) et ce que la population devient.
+func _mesurer_l_evolution(nuits_: int, chasseur: String, graine_: int) -> void:
+	print("Mesure : l'évolution en direct, %d nuits, chasseuse « %s », graine %d" % [nuits_, chasseur, graine_])
+	var D = jeu.donnees
+	D.epoque_test = 0
+	await jeu._commencer(D.TEST)
+	var E = jeu.evolution
+	var jo = jeu.joueur
+	var R_ = jeu.R
+	E._r.seed = graine_
+	seed(graine_)
+	var de_nuit := chasseur == "defense"
+	var role_ := "chasseur" if de_nuit else "proie"
+	var proies: Array = jeu.faune["chasseurs_nuit"] if de_nuit else jeu.faune["proies_jour"]
+	var bilan := [0, 0.0, 0.0, 0, 0.0, 0.0]   # tuées : combien, leur audace, leur taille ; vues : de même
+	var hasard := RandomNumberGenerator.new()
+	hasard.seed = graine_ * 7919
+	var nee := func() -> void:
+		var e: Dictionary = proies[hasard.randi() % proies.size()]
+		var p: Vector2 = jo.position + Vector2.from_angle(hasard.randf() * TAU) * (hasard.randf_range(380.0, 620.0) if de_nuit else hasard.randf_range(520.0, 900.0))
+		jeu._creer(e, role_, p)
+	var jour_de_chasse := 110.0   # secondes de chasse par jour (un jour en compte 160 de lumière ; elle a autre chose à faire)
+	var souffle := 14.0           # ce qu'elle court après une bête qui fuit, en secondes, avant d'en chercher une autre
+	if chasseur.begins_with("courte:"):
+		souffle = float(chasseur.trim_prefix("courte:"))
+	var en_fuite := 0.0
+	var dt := 0.05
+	var total := 0
+	for nuit_ in nuits_:
+		# (le milieu du jour ; ce qui reste d'hier est encore là, le jeu le compte dans la journée)
+		jeu.horloge = float(jeu.jour) * R_.DUREE + R_.DUREE * (0.86 if de_nuit else 0.25)
+		var cible = null
+		var depuis := 0.0
+		var boude := {}
+		var attente := 0.0
+		var morts := []
+		var t := 0.0
+		while t < jour_de_chasse:
+			t += dt
+			var vivantes: Array = jeu.get_tree().get_nodes_in_group("betes").filter(func(b): return b.role == role_ and b.pv > 0.0)
+			# (une mesure : elle ne meurt pas, pour qu'on voie ce que la chasse trie nuit après nuit)
+			jo.sante = 100.0
+			# (le jeu en garde une douzaine autour d'elle, et efface celles qui sont parties trop loin)
+			for b in vivantes:
+				if b.position.distance_to(jo.position) > 1600.0:
+					b.remove_from_group("betes")
+					b.queue_free()
+			if vivantes.size() < (6 if de_nuit else R_.PROIES_JOUR):
+				nee.call()
+			if de_nuit:
+				jo.deplacer(Vector2.ZERO, dt, jeu.monde)
+				attente -= dt
+				for b in vivantes:
+					if attente <= 0.0 and b.position.distance_to(jo.position) <= R_.PORTEE_COUP + 10.0:
+						attente = 0.55
+						b.blesser(R_.DEGATS_LANCE, jo.position)
+						if b.pv <= 0.0 and b.has_meta("evo"):
+							morts.append(b.get_meta("evo"))
+			elif chasseur != "aucun":
+				if cible == null or not is_instance_valid(cible) or cible.pv <= 0.0 or not cible.is_in_group("betes") or t - depuis > 14.0 or cible.position.distance_to(jo.position) > 620.0 \
+						or (chasseur == "approche" and str(cible.etat) == "fuit") or en_fuite > souffle:
+					if cible != null and is_instance_valid(cible):
+						boude[cible.get_instance_id()] = t + 20.0
+					cible = null
+					var mieux := -INF
+					for b in vivantes:
+						var d_: float = b.position.distance_to(jo.position)
+						if d_ > 620.0 or not b.is_in_group("betes") or float(boude.get(b.get_instance_id(), 0.0)) > t or (chasseur == "approche" and str(b.etat) == "fuit"):
+							continue
+						var note: float = float(b.masse) * 1000.0 - d_ if chasseur == "grosse" else -d_
+						if chasseur == "trophee" and b.has_meta("evo"):
+							note = float(b.get_meta("evo")[4]) * 1000.0 - d_
+						if note > mieux:
+							mieux = note
+							cible = b
+					depuis = t
+					en_fuite = 0.0
+				if cible != null:
+					en_fuite += dt if str(cible.etat) == "fuit" else 0.0
+					var vers: Vector2 = cible.position - jo.position
+					if vers.length() > R_.PORTEE_COUP * 0.8:
+						jo.deplacer(vers.normalized(), dt, jeu.monde)
+					else:
+						jo.deplacer(Vector2.ZERO, dt, jeu.monde)
+					attente -= dt
+					if vers.length() <= R_.PORTEE_COUP and attente <= 0.0:
+						attente = 0.55
+						var avant_pv: float = cible.pv
+						cible.blesser(R_.DEGATS_LANCE, jo.position)
+						if avant_pv > 0.0 and cible.pv <= 0.0 and cible.has_meta("evo"):
+							morts.append(cible.get_meta("evo"))
+				else:
+					jo.deplacer(Vector2.ZERO, dt, jeu.monde)
+			for b in jeu.get_tree().get_nodes_in_group("betes"):
+				if is_instance_valid(b):
+					b._process(dt)
+			jo._process(dt)
+		# (qui est mort, auprès de tous ceux de la journée : l'audace, la taille)
+		var n_c := 0
+		var s_e := 0.0
+		var s_z := 0.0
+		for id in E.lignees:
+			for x in E.lignees[id]["cohorte"]:
+				n_c += 1
+				s_e += float(x["ecart"])
+				s_z += float(x["z"])
+		var m_e := 0.0
+		var m_z := 0.0
+		for m in morts:
+			m_e += float(m[3])
+			m_z += float(m[4])
+		total += morts.size()
+		bilan = [bilan[0] + morts.size(), bilan[1] + m_e, bilan[2] + m_z, bilan[3] + n_c, bilan[4] + s_e, bilan[5] + s_z]
+		jeu._aube()
+		var s_m := 0.0
+		var s_t := 0.0
+		var plus := 0.0
+		for id in E.lignees:
+			var et: Dictionary = E.etat(id)
+			s_m += float(et["mefiance"])
+			s_t += float(et["taille"])
+			plus = maxf(plus, float(et["fuite"]))
+		var nl := float(E.lignees.size())
+		print("  nuit %d : %d bêtes vues, %d tuées (audace des tuées %+.2f, du troupeau %+.2f ; taille %+.2f, %+.2f) → méfiance moyenne %.3f, taille moyenne %+.2f %%, la lignée qui fuit le plus loin : ×%.2f" % [
+			nuit_ + 1, n_c, morts.size(), m_e / maxf(1.0, float(morts.size())), s_e / maxf(1.0, float(n_c)), m_z / maxf(1.0, float(morts.size())), s_z / maxf(1.0, float(n_c)),
+			s_m / nl, (exp(s_t / nl) - 1.0) * 100.0, plus])
+	var lignes := []
+	for id in E.lignees:
+		var et: Dictionary = E.etat(id)
+		var vues := 0
+		var tuees_ := 0
+		for q in et["suite"]:
+			vues += int(q["vues"])
+			tuees_ += int(q["chasse"])
+		if tuees_ > 0:
+			lignes.append("%s (%d tuées sur %d vues) : %s" % [str(E.lignees[id]["nom"]), tuees_, vues, E.dire(id) if E.dire(id) != "" else "rien qui se dise"])
+	print("  en %d nuits, %d bêtes tuées. Par lignée :\n    %s" % [nuits_, total, "\n    ".join(PackedStringArray(lignes))])
+	print("  BILAN %s graine %d : %d tuées sur %d vues ; audace des tuées %+.3f, de toutes %+.3f ; taille des tuées %+.3f, de toutes %+.3f" % [chasseur, graine_, bilan[0], bilan[3],
+		bilan[1] / maxf(1.0, float(bilan[0])), bilan[4] / maxf(1.0, float(bilan[3])), bilan[2] / maxf(1.0, float(bilan[0])), bilan[5] / maxf(1.0, float(bilan[3]))])
+
+
 # le lieu sans bord, à part : ses noms ne se mêlent pas à ceux de la partie d'avant
 func _lieu_sans_bord() -> void:
 	var PG := load("res://scripts/partie_gardee.gd")
@@ -4263,6 +4552,7 @@ func _lieu_sans_bord() -> void:
 		"l'écran-titre ne propose que « %s » (%s) : plus les lieux d'un seul biome (%d se liraient)" % [propose[0]["nom"] if propose.size() > 0 else "?",
 		propose[0]["detail"] if propose.size() > 0 else "?", jeu.donnees.lieux().size()])
 	await jeu._commencer("prairie", {}, true)
+	verif(not jeu.monde_test and jeu.evolution == null, "hors du monde test, rien n'évolue en direct : la mémoire des lignées d'Orvane reste à Orvane")
 	var W = jeu.monde
 	var jo = jeu.joueur
 	# (ce qu'il y a à moins de 600 pixels d'un point, dans l'ordre : pour dire si c'est le même lieu)

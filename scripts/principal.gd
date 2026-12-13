@@ -43,6 +43,7 @@ const Pistage := preload("res://scripts/pistage.gd")
 const Atelier := preload("res://scripts/atelier.gd")
 const Jardin := preload("res://scripts/jardin.gd")
 const Elevage := preload("res://scripts/elevage.gd")
+const Evolution := preload("res://scripts/evolution.gd")
 const Botanique := preload("res://scripts/botanique.gd")
 const Reperes := preload("res://scripts/reperes.gd")
 const Galet := preload("res://scripts/galet.gd")
@@ -108,6 +109,7 @@ var pistage                   # l'affût et la lecture des pistes (scripts/pista
 var atelier                   # ce qu'elle fabrique, porte et pose (scripts/atelier.gd)
 var jardin                      # ce qu'elle sème et récolte (scripts/jardin.gd)
 var elevage                     # les bêtes qu'elle apprivoise (scripts/elevage.gd)
+var evolution                   # (le monde test) ses populations, qui changent d'une nuit à l'autre (scripts/evolution.gd)
 var botanique                   # les herbes, ce qu'elle en sait, ce qu'elle en prépare (scripts/botanique.gd)
 var reperes                     # la carte : ce qu'elle a parcouru, ce qu'elle y a écrit (scripts/reperes.gd)
 var terrain                     # le sol des pays qui ont leur caractère : fondrières, failles, fumerolles, ce qu'on y ramasse (scripts/biome_terrain.gd)
@@ -695,6 +697,15 @@ func _nouvelle_partie(gardee: Dictionary = {}) -> void:
 		botanique.jeu = self
 		reperes = Reperes.new()
 		reperes.jeu = self
+	# (le monde test : ses populations évoluent sous ce que la partie leur fait ; ailleurs, la mémoire des lignées est à Orvane)
+	if evolution != null:
+		evolution.queue_free()
+		evolution = null
+	if monde_test:
+		evolution = Evolution.new()
+		evolution.jeu = self
+		add_child(evolution)
+		evolution.commencer(faune)
 	atelier.commencer()
 	elevage.vider()
 	reperes.vider()
@@ -762,6 +773,7 @@ func _nouvelle_partie(gardee: Dictionary = {}) -> void:
 	_dire_le_pays(biome)
 	if monde_test:
 		ui.message("Le monde test%s : ces bêtes sortent du tireur, pas d'Orvane. Cette partie ne se garde pas et n'envoie rien." % ("" if donnees.epoque_test <= 0 else ", " + Donnees.dire_epoque(donnees.epoque_test)), Color(0.75, 0.88, 1.0))
+		ui.message("Ses populations changent d'une aube à l'autre : ce que tu chasses, le froid, la chaleur décident de celles qui naissent.", Color(0.78, 0.9, 0.72))
 	if donnees.memoire_forcee != "":
 		ui.message("Mémoire forcée, pour essayer : « %s ». Cette partie n'envoie rien à Orvane." % donnees.memoire_forcee, Color(0.75, 0.88, 1.0))
 	if climat.neige_sol >= R.NEIGE_AU_SOL:
@@ -1797,6 +1809,8 @@ func _chasseur_le_plus_proche() -> float:
 
 func bete_tuee(b) -> void:
 	chassees += 1
+	if evolution != null:
+		evolution.morte(b, "chasse")
 	# (la veilleuse n'a que ses poings et sa lance : au corps à corps ; dans le lieu, et la parcelle, où vivait la bête)
 	_compter(b.id, str(b.get_meta("biome", biome)), "prelevement", 1.0, "", str(b.get_meta("parcelle", "")), "", "melee")
 	prelevements[b.id] = int(prelevements.get(b.id, 0)) + 1
@@ -1873,6 +1887,8 @@ func _blessees_en_vie() -> void:
 
 # une bête tuée par la foudre ou par l'incendie : ce n'est pas une chasse (rien n'est compté, ni pour la partie ni pour Orvane)
 func bete_foudroyee(b) -> void:
+	if evolution != null:
+		evolution.morte(b, "ciel")
 	effets.mort(b.position, b.robe, b.largeur)
 	if joueur != null and joueur.position.distance_to(b.position) < 420.0:
 		ui.message("%s : la foudre l'a prise." % b.nom, Color(0.98, 0.9, 0.6))
@@ -1990,6 +2006,8 @@ func bete_prise(b) -> void:
 	_compter(b.id, str(b.get_meta("biome", biome)), "prelevement", 1.0, "", str(b.get_meta("parcelle", "")), "", "piege")
 	prelevements[b.id] = int(prelevements.get(b.id, 0)) + 1
 	chassees += 1
+	if evolution != null:
+		evolution.morte(b, "chasse")
 	b.remove_from_group("betes")
 	b.queue_free()
 
@@ -2012,6 +2030,10 @@ func _groupe(e: Dictionary, role: String, dmin: float, dmax: float) -> void:
 
 func _creer(e: Dictionary, role: String, p: Vector2):
 	var b = Bete.new()
+	if evolution != null:
+		# (le monde test : elle naît autour de ce que sa population est devenue — sa taille, sa méfiance)
+		e = evolution.individu(e, role)
+		evolution.inscrire(b, e)
 	b.preparer(e, role, self, biome)
 	b.position = p
 	b.maison = p
@@ -2064,6 +2086,9 @@ func _aube() -> void:
 		_sauver()
 	monde.semer_brindilles(30)
 	noire.aube()
+	if evolution != null:
+		for t in evolution.aube():
+			ui.message(t, Color(0.78, 0.9, 0.72))
 
 
 # un conseil, une seule fois par partie
