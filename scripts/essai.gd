@@ -4096,7 +4096,8 @@ func _la_memoire(F: Dictionary, f) -> void:
 
 # le monde test du tireur (donnees/tireur.json, outils/tireur.js) : des créatures tirées par le tireur, pas des lignées
 # d'Orvane, traduites en plans de corps de Lisière. Il se lit sans réseau, chacune de ses bêtes est dessinée par une forme du jeu,
-# l'écran-titre ne le propose que si on le demande, et une partie qui s'y joue ne compte rien pour Orvane
+# il se joue à plusieurs époques de son histoire (les mêmes lignées, avec leur corps de ce moment-là), l'écran-titre ne le propose
+# que si on le demande, et une partie qui s'y joue ne compte rien pour Orvane
 func _le_monde_test() -> void:
 	print("7 bis. Le monde test du tireur")
 	var B := load("res://scripts/bestiaire.gd")
@@ -4106,8 +4107,7 @@ func _le_monde_test() -> void:
 	if taxons.is_empty() or not t.has("index"):
 		verif(false, "le monde test se lit sans réseau (donnees/tireur.json)")
 		return
-	var inst: Dictionary = Orvane.assembler(t["index"], {D.TEST: t["lieu"]})
-	var F: Dictionary = D.faune(inst, D.TEST)
+	var F: Dictionary = D.faune(D.instantane_test(0), D.TEST)
 	# (une bête du crépuscule est dans les deux listes : on la compte une fois)
 	var vues_p := {}
 	for e in F["proies_jour"] + F["proies_nuit"]:
@@ -4127,36 +4127,118 @@ func _le_monde_test() -> void:
 	var sans := 0
 	var plans := {}
 	var peaux := {}
-	for k in ["proies_jour", "proies_nuit", "rodeurs", "chasseurs_nuit"]:
-		for e in F[k]:
-			var l: Dictionary = e["lignee"]
-			if vues.has(l["id"]):
-				continue
-			vues[l["id"]] = true
-			var plan: Dictionary = l["plan"]
-			var c: Dictionary = plan["corps"]
-			var forme := str(c.get("forme", ""))
-			var d: Dictionary = B.lire(l, B.largeur_de(float(plan["masse_kg"]), B.est_chasseur(plan)))
-			var porte := 0 if forme == "serpent" else (2 if forme != "quadrupede" else (6 if int(c.get("paires", 2)) >= 3 else 4))
-			if not formes_jeu.has(forme) or d.is_empty() or (d.get("yeux", []) as Array).is_empty() or (d["pattes"] as Array).size() != porte or bool(d["sans_pattes"]) != (porte == 0) \
-					or (d["pattes"] as Array).any(func(q): return (q["pts"] as PackedVector2Array).size() < 3):
-				ratees.append("%s (%s, %d pattes dessinées pour %d)" % [l["id"], forme, (d.get("pattes", []) as Array).size(), porte])
-			par_forme[forme] = int(par_forme.get(forme, 0)) + 1
-			six += 1 if porte == 6 else 0
-			sans += 1 if porte == 0 else 0
-			plans[str(c.get("tireur", {}).get("plan", ""))] = true
-			peaux[str(c.get("tegument", ""))] = true
+	# (à chaque époque : celles d'aujourd'hui sont comptées ; celles d'avant, seulement dessinées)
+	var epoques: Array = D.epoques_test()
+	var avant_aussi := 0
+	var injouables := []
+	for ep in epoques:
+		var a := int(ep["il_y_a"])
+		var Fa: Dictionary = F if a == 0 else D.faune(D.instantane_test(a), D.TEST)
+		if (Fa["proies_jour"].is_empty() and Fa["proies_nuit"].is_empty()) or Fa["chasseurs_nuit"].is_empty():
+			injouables.append(str(ep["nom"]))
+		var vues_a := {}
+		for k in ["proies_jour", "proies_nuit", "rodeurs", "chasseurs_nuit"]:
+			for e in Fa[k]:
+				var l: Dictionary = e["lignee"]
+				if vues_a.has(l["id"]):
+					continue
+				vues_a[l["id"]] = true
+				var plan: Dictionary = l["plan"]
+				var c: Dictionary = plan["corps"]
+				var forme := str(c.get("forme", ""))
+				var d: Dictionary = B.lire(l, B.largeur_de(float(plan["masse_kg"]), B.est_chasseur(plan)))
+				var porte := 0 if forme == "serpent" else (2 if forme != "quadrupede" else (6 if int(c.get("paires", 2)) >= 3 else 4))
+				if not formes_jeu.has(forme) or d.is_empty() or (d.get("yeux", []) as Array).is_empty() or (d["pattes"] as Array).size() != porte or bool(d["sans_pattes"]) != (porte == 0) \
+						or (d["pattes"] as Array).any(func(q): return (q["pts"] as PackedVector2Array).size() < 3):
+					ratees.append("%s%s (%s, %d pattes dessinées pour %d)" % [l["id"], "" if a == 0 else ", " + str(ep["nom"]), forme, (d.get("pattes", []) as Array).size(), porte])
+				if a != 0:
+					avant_aussi += 1
+					continue
+				vues[l["id"]] = true
+				par_forme[forme] = int(par_forme.get(forme, 0)) + 1
+				six += 1 if porte == 6 else 0
+				sans += 1 if porte == 0 else 0
+				plans[str(c.get("tireur", {}).get("plan", ""))] = true
+				peaux[str(c.get("tegument", ""))] = true
 	verif(ratees.is_empty() and vues.size() >= 12 and par_forme.size() >= 3 and six >= 1 and plans.size() >= 4 and peaux.size() >= 2 and not peaux.has(""),
 		"chacune de ses %d bêtes est dessinée par une forme du jeu, comme une bête d'Orvane (%s) : %d à six pattes, %d sans patte, qui ondulent ; %d plans de corps du tireur, %d sortes de peau%s" % [
 		vues.size(), ", ".join(PackedStringArray(par_forme.keys().map(func(f): return "%d %s" % [par_forme[f], f]))), six, sans, plans.size(), peaux.size(),
 		"" if ratees.is_empty() else " — ratées : " + ", ".join(PackedStringArray(ratees))])
-	# (l'écran-titre : seulement si on l'a demandé — ?tireur, -- --tireur)
+	# (ses époques : l'histoire que le tireur a déroulée, à quelques moments. Chacune se joue, et ses bêtes sont dessinées ;
+	# d'une époque à l'autre, une lignée garde son identifiant et change de corps ; une lignée née depuis a son ancêtre parmi
+	# les bêtes de l'époque d'avant)
+	var ancienne: Dictionary = epoques[0] if not epoques.is_empty() else {}
+	var avant_par_id := {}
+	for x in ancienne.get("taxons", []):
+		avant_par_id[str(x["id"])] = x
+	# (le corps d'une bête : son plan de corps, sans ce que « tireur » garde pour mémoire, qui porte la date)
+	var corps_de := func(x: Dictionary) -> String:
+		var c: Dictionary = x["plan"]["corps"].duplicate()
+		c.erase("tireur")
+		return JSON.stringify(c)
+	var changees := 0
+	var restees := 0
+	var descendent := 0
+	var nees := 0
+	for x in taxons:
+		var id := str(x["id"])
+		if avant_par_id.has(id):
+			restees += 1
+			changees += 1 if corps_de.call(x) != corps_de.call(avant_par_id[id]) else 0
+		else:
+			nees += 1
+			descendent += 1 if (x["plan"]["corps"].get("tireur", {}).get("ancetres", []) as Array).any(func(q): return avant_par_id.has(str(q.get("id", "")))) else 0
+	var etait_epoque: int = D.epoque_test
+	D.epoque_test = int(ancienne.get("il_y_a", 0))
+	var jouee: Array = D.instantane_test().get("taxons", [])
+	D.epoque_test = etait_epoque
+	verif(epoques.size() >= 3 and int(epoques[-1]["il_y_a"]) == 0 and int(ancienne.get("il_y_a", 0)) > 0 and injouables.is_empty() and avant_aussi >= 12
+		and jouee.size() == (ancienne.get("taxons", []) as Array).size() and jouee.size() != taxons.size()
+		and restees >= 3 and changees >= 3 and nees >= 3 and descendent == nees,
+		"il se joue à %d époques, de « %s » à aujourd'hui%s : %d bêtes d'avant dessinées ; des %d lignées qui ont traversé, %d ont changé de corps ; les %d nées depuis descendent toutes d'une bête de la première époque (%d)" % [
+		epoques.size(), str(ancienne.get("nom", "?")), "" if injouables.is_empty() else " (injouables : %s)" % ", ".join(PackedStringArray(injouables)), avant_aussi, restees, changees, nees, descendent])
+	# (le carnet de fin de partie le dit : l'époque, sous le nom du lieu ; sous chaque bête croisée, de qui elle descend.
+	# On le remplit comme après une partie dans la première époque, puis on remet la partie comme elle était)
+	var garde := {"vues": jeu.vues, "rencontres": jeu.rencontres, "prelevements": jeu.prelevements, "faune": jeu.faune, "biome": jeu.biome,
+		"biome_info": jeu.biome_info, "monde_test": jeu.monde_test}
+	var Fp: Dictionary = D.faune(D.instantane_test(int(ancienne.get("il_y_a", 0))), D.TEST)
+	jeu.faune = Fp
+	jeu.biome = D.TEST
+	jeu.biome_info = D.biome(D.TEST)
+	jeu.monde_test = true
+	jeu.vues = {}
+	jeu.rencontres = {}
+	jeu.prelevements = {}
+	for e in Fp["proies_jour"] + Fp["chasseurs_nuit"]:
+		jeu.vues[e["id"]] = e["nom"]
+		jeu.rencontres[e["id"]] = 1
+	D.epoque_test = int(ancienne.get("il_y_a", 0))
+	jeu.ui._fin.remplir("Essai", "", "", jeu)
+	var lieu_dit: String = jeu.ui._fin._lieu.text
+	var dits: Array = (jeu.ui._fin._planches._betes as Array).map(func(q): return str(q.get("dit", "")))
+	D.epoque_test = etait_epoque
+	for k in garde:
+		jeu.set(k, garde[k])
+	var une_nee: Dictionary = taxons.filter(func(x): return not avant_par_id.has(str(x["id"])))[0] if nees > 0 else {}
+	var mere := str((une_nee.get("plan", {}).get("corps", {}).get("tireur", {}).get("ancetres", [{}]) as Array)[-1].get("nom", "?")).split(" ")[0]
+	verif(lieu_dit.contains(D.dire_epoque(int(ancienne.get("il_y_a", 0)))) and not lieu_dit.contains("lieu vrai") and not dits.is_empty()
+		and dits.all(func(q): return q == "une survivante de l'extinction" or q.begins_with("descend de "))
+		and D.dire_ascendance(une_nee) == "descend de " + mere and D.dire_ascendance({"plan": {"corps": {"forme": "quadrupede"}}}) == "",
+		"le carnet de fin de partie dit l'époque (« %s ») et, sous chaque bête croisée, de qui elle descend (%d bêtes ; « %s » pour %s)" % [
+		lieu_dit, dits.size(), D.dire_ascendance(une_nee), str(une_nee.get("nom", "?")).split(" ")[0]])
+	# (l'écran-titre : seulement si on l'a demandé — ?tireur, -- --tireur ; alors, une ligne par époque)
 	var sans_lui: Array = jeu._lieux_du_titre()
 	jeu.test_propose = true
 	var avec_lui: Array = jeu._lieux_du_titre()
 	jeu.test_propose = false
-	verif(not sans_lui.any(func(x): return str(x["id"]) == D.TEST) and avec_lui.any(func(x): return str(x["id"]) == D.TEST) and avec_lui.size() == sans_lui.size() + 1,
-		"l'écran-titre ne le propose pas ; demandé (?tireur au bout de l'adresse, -- --tireur), il s'ajoute au monde d'Orvane")
+	var lignes: Array = avec_lui.filter(func(x): return D.epoque_de(str(x["id"])) >= 0)
+	var quand := {}
+	for x in lignes:
+		quand[D.epoque_de(str(x["id"]))] = true
+	verif(not sans_lui.any(func(x): return D.epoque_de(str(x["id"])) >= 0) and avec_lui.any(func(x): return str(x["id"]) == D.TEST) and avec_lui.size() == sans_lui.size() + epoques.size()
+		and lignes.size() == epoques.size() and quand.size() == epoques.size() and epoques.all(func(e): return quand.has(int(e["il_y_a"])))
+		and D.epoque_de(D.TEST) == 0 and D.epoque_de(D.id_epoque(36)) == 36 and D.epoque_de("foret") == -1 and D.epoque_de("ouvert:monde") == -1,
+		"l'écran-titre ne le propose pas ; demandé (?tireur au bout de l'adresse, -- --tireur), il s'ajoute au monde d'Orvane, une ligne par époque (%d)" % lignes.size())
 	# (rien n'en part : ce qu'on y fait à une bête n'est pas compté, et aucun lot ne se clôt)
 	var avant: int = Orvane.en_cours()
 	var etait: bool = jeu.monde_test

@@ -32,9 +32,12 @@ var hors_ligne_force := false
 var memoire_forcee := ""
 var _secours: Dictionary = {}
 # le monde test : des créatures tirées par le tireur (outils/tireur.js, donnees/tireur.json), pas des lignées d'Orvane. Un seul
-# lieu, qui tient tout entier dans son fichier ; une partie qui s'y joue ne garde rien et n'envoie rien (scripts/principal.gd)
+# lieu, qui tient tout entier dans son fichier ; une partie qui s'y joue ne garde rien et n'envoie rien (scripts/principal.gd).
+# Il se joue à plusieurs époques de son histoire : les mêmes lignées, avec le corps qu'elles avaient à ce moment-là
 const TEST := "tireur"
 var _test: Dictionary = {}
+# l'époque du monde test qu'on joue, en millions d'années avant aujourd'hui (0 : aujourd'hui)
+var epoque_test := 0
 
 
 func charger_index() -> Dictionary:
@@ -61,15 +64,93 @@ func monde_test() -> Dictionary:
 	return _test
 
 
-# le monde test, tel que l'écran-titre le propose ({} : le fichier n'y est pas, ou rien ne s'y joue)
-func lieu_test() -> Dictionary:
+# les époques du monde test, la plus ancienne d'abord : [{ il_y_a, nom, taxons }]. Aujourd'hui (il_y_a : 0), ce sont les bêtes
+# du lieu ; un fichier sans époques n'a qu'aujourd'hui ([] : le fichier n'y est pas)
+func epoques_test() -> Array:
 	var t := monde_test()
-	var taxons: Array = t.get("lieu", {}).get("taxons", [])
-	if taxons.is_empty():
+	var auj: Array = t.get("lieu", {}).get("taxons", [])
+	var out := []
+	for e in t.get("epoques", []):
+		var a := int(e.get("il_y_a", 0))
+		var taxons: Array = auj if a <= 0 else e.get("taxons", [])
+		if not taxons.is_empty():
+			out.append({"il_y_a": maxi(a, 0), "nom": str(e.get("nom", "")), "taxons": taxons})
+	if out.is_empty() and not auj.is_empty():
+		out.append({"il_y_a": 0, "nom": "aujourd'hui", "taxons": auj})
+	return out
+
+
+# les bêtes du monde test à une époque (celle qu'on joue, sinon) ; une époque que le fichier n'a pas : celles d'aujourd'hui
+func taxons_test(il_y_a: int = -1) -> Array:
+	var a := epoque_test if il_y_a < 0 else il_y_a
+	for e in epoques_test():
+		if int(e["il_y_a"]) == a:
+			return e["taxons"]
+	return monde_test().get("lieu", {}).get("taxons", [])
+
+
+# le monde test à une époque (celle qu'on joue, sinon) : son instantané, avec les bêtes de ce moment-là — les mêmes lignées
+# qu'aujourd'hui, ou leurs ancêtres, avec le corps qu'elles avaient ({} : il ne se lit pas)
+func instantane_test(il_y_a: int = -1) -> Dictionary:
+	var t := monde_test()
+	if not t.has("lieu") or not t.has("index"):
 		return {}
+	var taxons := taxons_test(il_y_a)
+	var index_: Dictionary = t["index"].duplicate()
+	index_["taxons"] = taxons.map(func(x): return {"id": x.get("id", ""), "nom": x.get("nom", ""), "famille": "animale", "regime": x.get("plan", {}).get("regime", ""),
+		"masse_kg": x.get("plan", {}).get("masse_kg", 0.0), "statut": x.get("statut", "stable"), "biomes": [TEST]})
+	var lieu_: Dictionary = t["lieu"].duplicate()
+	lieu_["taxons"] = taxons
+	return Orvane.assembler(index_, {TEST: lieu_})
+
+
+# une époque du monde test, à l'écran-titre : « tireur » pour aujourd'hui, « tireur@36 » pour il y a 36 millions d'années ;
+# et l'époque que nomme un identifiant (-1 : ce n'est pas le monde test)
+static func id_epoque(il_y_a: int) -> String:
+	return TEST if il_y_a <= 0 else "%s@%d" % [TEST, il_y_a]
+
+
+static func epoque_de(id: String) -> int:
+	if id == TEST:
+		return 0
+	var n := id.trim_prefix(TEST + "@")
+	return int(n) if id.begins_with(TEST + "@") and n.is_valid_int() and int(n) >= 0 else -1
+
+
+static func dire_epoque(il_y_a: int) -> String:
+	return "aujourd'hui" if il_y_a <= 0 else "il y a %d million%s d'années" % [il_y_a, "s" if il_y_a > 1 else ""]
+
+
+# le monde test, tel que l'écran-titre le propose : une ligne par époque, aujourd'hui d'abord, puis en remontant le temps
+# ([] : le fichier n'y est pas, ou rien ne s'y joue)
+func lieux_test() -> Array:
+	var t := monde_test()
 	var graines: Array = t.get("tireur", {}).get("graines", [])
-	return {"id": TEST, "nom": str(t.get("lieu", {}).get("biome", {}).get("nom", "Le monde test du tireur")), "lignees": taxons.size(),
-		"detail": "%d créatures tirées par le tireur, de %d mondes" % [taxons.size(), graines.size()]}
+	var nom := str(t.get("lieu", {}).get("biome", {}).get("nom", "Le monde test du tireur"))
+	var ep := epoques_test()
+	ep.reverse()
+	var out := []
+	for e in ep:
+		var a := int(e["il_y_a"])
+		var n: int = e["taxons"].size()
+		if a <= 0:
+			out.append({"id": TEST, "nom": nom, "lignees": n, "detail": "aujourd'hui : %d créatures du tireur, de %d mondes" % [n, graines.size()]})
+		else:
+			var quand := dire_epoque(a)
+			out.append({"id": id_epoque(a), "nom": quand.left(1).to_upper() + quand.substr(1), "lignees": n,
+				"detail": "%s : %d créatures, leurs ancêtres" % [nom.left(1).to_lower() + nom.substr(1), n]})
+	return out
+
+
+# ce que le carnet dit d'une bête du monde test : de qui elle descend ("" : ce n'est pas une créature du tireur)
+static func dire_ascendance(t: Dictionary) -> String:
+	var x = t.get("plan", {}).get("corps", {}).get("tireur")
+	if typeof(x) != TYPE_DICTIONARY or not x.has("lignee"):
+		return ""
+	var ancetres: Array = x.get("ancetres", [])
+	if ancetres.is_empty():
+		return "une survivante de l'extinction"
+	return "descend de %s" % str(ancetres[-1].get("nom", "")).split(" ")[0]
 
 
 func local(chemin: String) -> Dictionary:
@@ -129,12 +210,12 @@ func biome(id: String) -> Dictionary:
 func charger_lieu(id: String) -> Dictionary:
 	if id == TEST:
 		# (le monde test : jamais en ligne ; son index, son lieu et son herbier viennent du même fichier)
-		var t := monde_test()
-		if not t.has("lieu") or not t.has("index"):
+		# (à l'époque qu'on joue : epoque_test)
+		var inst0 := instantane_test()
+		if inst0.is_empty():
 			return {}
-		var inst0: Dictionary = Orvane.assembler(t["index"], {id: t["lieu"]})
 		Orvane.instantane = inst0
-		Orvane.ajouter_herbier(id, t.get("herbier", {}))
+		Orvane.ajouter_herbier(id, monde_test().get("herbier", {}))
 		return inst0
 	var garde := local("silhouettes/%s.json" % id)
 	var herbier := local("herbier/%s.json" % id)

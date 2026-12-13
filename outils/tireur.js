@@ -2,14 +2,19 @@
 // Lisière — le monde test du tireur (outils/tireur.js)
 // Le tireur (dépôt Fourretout, dossier tireur/) tire des créatures imaginaires d'après des lois du réel : un plan de corps
 // (des paires de membres : pattes, bras, ailes, nageoires), un squelette (la longueur de chaque os), une robe (la peau, ses
-// couleurs, son dessin, ses ornements). Cet outil tire un ou plusieurs de ses mondes et en fait un lieu que Lisière sait jouer :
-// donnees/tireur.json, qui porte tout ce qu'il faut (son index, ses bêtes au contrat d'Orvane, ses plantes). Rien d'Orvane
-// n'est touché : ce lieu n'existe que dans le jeu, et une partie qu'on y joue n'envoie rien à Orvane.
+// couleurs, son dessin, ses ornements). Il raconte aussi l'histoire d'un monde (tireur/selection.js) : après une grande
+// extinction, quelques petits survivants, puis 60 pas de descendance triée — des lignées qui changent de corps, se séparent,
+// s'éteignent. Cet outil déroule l'histoire d'un ou plusieurs de ses mondes et en fait un lieu que Lisière sait jouer, à
+// plusieurs époques : donnees/tireur.json, qui porte tout ce qu'il faut (son index, ses bêtes au contrat d'Orvane, époque par
+// époque, ses plantes). Rien d'Orvane n'est touché : ce lieu n'existe que dans le jeu, et une partie qu'on y joue n'envoie
+// rien à Orvane.
 //
 //   node outils/tireur.js                         les trois mondes par défaut, dans donnees/tireur.json
 //   node outils/tireur.js --graines 7             un seul monde du tireur
+//   node outils/tireur.js --epoques 54,36,18,0    les époques qu'on garde, en millions d'années avant aujourd'hui (un pas de
+//                                                 l'histoire vaut un million d'années, par convention ; aujourd'hui y est toujours)
 //   node outils/tireur.js --decor foret           le lieu de Lisière dont on prend les plantes, le sol et le temps (sinon : d'après le climat)
-//   node outils/tireur.js --reference 150         sur combien de mondes du tireur on lit le rang d'une mesure (voir plus bas)
+//   node outils/tireur.js --reference 100         sur combien de mondes du tireur on lit le rang d'une mesure (voir plus bas)
 //   node outils/tireur.js --fourretout <dossier>  où est le dépôt Fourretout (sinon : à côté de celui-ci)
 //
 // Ce qu'une bête porte, dans plan.corps : un plan de corps dans les mots de Lisière, comme une lignée d'Orvane (sa forme :
@@ -20,8 +25,9 @@
 // même rang chez les bêtes d'Orvane de sa forme (donnees/biomes). De sa robe (tireur/apparence.js) viennent ses couleurs, son
 // motif et ses organes. Ce que les formes de Lisière ne savaient pas dire, elles l'ont appris pour lui : une troisième paire de
 // pattes (paires), un tégument (tegument : poils, plumes, ecailles, peau), un bec (organe « bec »), une couleur vive
-// (couleurs.accent). « tireur » garde ce qu'il a tiré, pour qu'on sache d'où vient la bête : sa graine, son rang, son rôle, son
-// plan, les os de chaque membre, ses mesures et leur rang, le texte de sa robe.
+// (couleurs.accent). « tireur » garde ce qu'il a tiré, pour qu'on sache d'où vient la bête : sa graine, sa lignée, sa lignée
+// mère, le pas où elle est née, ses ancêtres, son rôle, son plan, les os de chaque membre, ses mesures et leur rang, le texte de
+// sa robe. Une lignée garde son nom et son identifiant d'une époque à l'autre : seul son corps change.
 'use strict';
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const JEU = path.resolve(__dirname, '..'), arg = (nom, defaut) => { const i = process.argv.indexOf(nom); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : defaut; };
@@ -30,7 +36,7 @@ const GRAINES = arg('--graines', '95,22,59').split(',').map(Number).filter(Numbe
 const SORTIE = path.resolve(JEU, arg('--sortie', 'donnees/tireur.json')), LIEU = 'tireur';
 if (!fs.existsSync(path.join(FOURRETOUT, 'tireur/tireur.js'))) { console.error(`Le tireur ne se trouve pas dans ${FOURRETOUT} (--fourretout <dossier>).`); process.exit(1); }
 const T = require(path.join(FOURRETOUT, 'tireur/tireur.js'));
-require(path.join(FOURRETOUT, 'tireur/silhouette.js')); require(path.join(FOURRETOUT, 'tireur/apparence.js'));
+require(path.join(FOURRETOUT, 'tireur/silhouette.js')); require(path.join(FOURRETOUT, 'tireur/apparence.js')); require(path.join(FOURRETOUT, 'tireur/selection.js'));
 const TC = T.TC, cl = (x, a, b) => x < a ? a : x > b ? b : x;
 const lire = f => JSON.parse(fs.readFileSync(path.join(JEU, 'donnees', f), 'utf8'));
 // (cinq chiffres : au dixième de millimètre pour une bête d'un mètre)
@@ -104,25 +110,38 @@ function mesurer(f, q, robe) {
     tete: 2 * q.rTete / th, oreilles: or ? (OREILLES[or.forme] || 1) * or.taille : null };
 }
 
-// une créature du tireur, avec sa robe, sa silhouette et ses mesures
-function creature(g, i, c) {
-  const f = c.fiche, robe = T.apparence({ fiche: f, niche: c.niche, souche: c.souche, genes: T.genesRobe(g, i), kit: T.kitRobe(g, c.souche), mode: c.genome.mode });
-  const q = T.silhouette(f).parties;
-  return { f, robe, q, m: mesurer(f, q, robe) };
-}
-function mondeDe(g) {
+// l'histoire d'un monde du tireur : ses niches (celles d'un monde des trois corps, ou des niches libres), ses lignées
+function histoireDe(g) {
   let niches, source = 'monde';
   try { niches = T.nichesDuMonde(TC.creer(g)); } catch (e) { niches = T.nichesLibres(g); source = 'libre'; }
-  return { w: T.monde(g, niches), source };
+  return { h: T.histoire(g, niches), source };
+}
+// une lignée vit au pas p si elle est née et pas encore éteinte
+const vit = (l, p) => l.naissance <= p && (l.fin == null || l.fin > p);
+// une lignée à un pas de son histoire : son corps de ce moment-là (la dernière étape que l'histoire a notée), sa robe (ses
+// gènes de robe, hérités de sa lignée mère, exprimés dans sa niche sous le climat du moment), sa silhouette, ses mesures
+function creature(h, l, p) {
+  const c = T.corpsA(h, l.id, p), f = c.fiche, souche = h.souches[l.souche], niche = h.niches[l.niche];
+  const robe = T.apparence({ fiche: f, niche, souche, genes: T.genesLignee(h, l.id), kit: T.kitRobe(h.graine, souche), mode: c.etape.mode },
+    Number.isFinite(niche.T) ? { T: niche.T + (h.climat[Math.min(p, h.fin)] || 0) } : {});
+  const q = T.silhouette(f).parties;
+  return { f, robe, q, m: mesurer(f, q, robe), niche, mode: c.etape.mode };
 }
 
-// la population du tireur : les mesures de ses créatures sur beaucoup de mondes (--reference), forme par forme. C'est dans
-// cette population qu'on lit le rang d'une créature.
-const REFERENCE = Math.max(20, +arg('--reference', 150) || 150), POP = {};
-for (let g = 1; g <= REFERENCE; g++) mondeDe(g).w.creatures.forEach((c, i) => {
-  const { m } = creature(g, i, c), o = POP[m.forme] = POP[m.forme] || {};
-  for (const k of CLES) if (Number.isFinite(m[k])) (o[k] = o[k] || []).push(m[k]);
-});
+// les époques qu'on garde : en millions d'années avant aujourd'hui, la plus ancienne d'abord ; aujourd'hui y est toujours
+const EPOQUES = [...new Set(arg('--epoques', '54,36,18,0').split(',').map(Number).filter(x => Number.isFinite(x) && x >= 0).map(Math.round).concat(0))].sort((a, b) => b - a);
+
+// la population du tireur : les mesures de ses lignées sur beaucoup de mondes (--reference), à cinq moments de leur histoire,
+// forme par forme. C'est dans cette population qu'on lit le rang d'une créature : un ancêtre et sa descendante, mesurés dans
+// la même population, gardent donc entre eux ce que l'histoire a changé.
+const REFERENCE = Math.max(20, +arg('--reference', 100) || 100), MOMENTS = [0.1, 0.25, 0.5, 0.75, 1], POP = {};
+for (let g = 1; g <= REFERENCE; g++) {
+  const { h } = histoireDe(g);
+  for (const x of MOMENTS) { const p = Math.round(x * h.fin); for (const l of h.lignees) if (vit(l, p)) {
+    const { m } = creature(h, l, p), o = POP[m.forme] = POP[m.forme] || {};
+    for (const k of CLES) if (Number.isFinite(m[k])) (o[k] = o[k] || []).push(m[k]);
+  } }
+}
 const rangDe = (m, cle) => rang((POP[m.forme] || {})[cle] || [], m[cle]);
 
 function corpsDe(id, f, q, robe, m, M, regime, loc) {
@@ -189,28 +208,31 @@ function corpsDe(id, f, q, robe, m, M, regime, loc) {
   return { corps: c, traits };
 }
 
-// --- les mondes ---
-const taxons = [], resume = [], climats = [];
-for (const g of GRAINES) {
-  const { w, source } = mondeDe(g);
-  w.creatures.forEach((c, i) => {
-    const { f, robe, q, m } = creature(g, i, c);
-    const M = f.masse_kg, regime = REGIME[f.regime] || 'herbivore', chasseur = regime === 'carnivore' || (regime === 'omnivore' && M >= 15);
-    const loc = [...new Set((f.locomotion || []).map(l => LOCO[l]).filter(Boolean))];
-    // (au sol, une bête qui vole d'abord marche lentement ; les autres vont à la vitesse que le tireur leur calcule, en km/h)
-    const kmh = T.vitesseCorps(f), vol = (f.locomotion || [])[0] === 'vol' || (f.locomotion || [])[0] === 'plane';
-    const groupe = robe.cadre.groupe || 2, id = `tireur-${g}-${i}`;
-    // (combien il y en a : les petites bêtes sont nombreuses, les chasseurs rares)
-    const effectif = Math.round(cl(3000 * Math.pow(M, -0.6), 12, 60000) / (chasseur ? 25 : 1)) || 1;
-    climats.push({ T: robe.cadre.T, P: robe.cadre.P });
-    const { corps, traits } = corpsDe(id, f, q, robe, m, M, regime, loc);
-    // (ce que le tireur a tiré, pour mémoire : Lisière ne dessine que d'après le plan de corps ci-dessus)
-    corps.tireur = { graine: g, rang: i, role: c.niche.role, regime: f.regime, signature: T.signature(f), plan: T.decrire(f), mythe: T.mythe(f), robe: robe.texte,
-      os: f.membres.map(m => ({ type: m.type, appui: !!m.appui, ...(m.os ? { haut: n(m.os.haut), milieu: n(m.os.milieu), bas: n(m.os.bas) } : {}), ...(m.envergure ? { envergure: n(m.envergure) } : {}) })),
-      mesures: { tronc: n(q.tronc), epaisseur: n(q.d), tete: n(q.tete), cou: n(q.cou), queue: n(q.queue) },
-      rangs: Object.fromEntries(['long', 'haut', 'cou', 'queue', 'tete'].map(k => [k, +rangDe(m, k).toFixed(2)])) };
-    taxons.push({
-      id, nom: f.nom || c.niche.nom || id, eteint: null, statut: 'stable',
+// --- les mondes, époque par époque ---
+// (une bête de Lisière : une lignée du tireur, à un pas de son histoire)
+const SOL = ['marche', 'course', 'saut', 'fouissage', 'grimpe', 'reptation'];
+const idDe = (g, l) => `tireur-${g}-l${l}`, kg = M => M >= 10 ? Math.round(M) + ' kg' : M >= 1 ? M.toFixed(1) + ' kg' : Math.round(1000 * M) + ' g';
+function taxonDe(h, l, p) {
+  const g = h.graine, { f, robe, q, m, niche, mode } = creature(h, l, p);
+  const M = f.masse_kg, regime = REGIME[f.regime] || 'herbivore', chasseur = regime === 'carnivore' || (regime === 'omnivore' && M >= 15);
+  const loc = [...new Set((f.locomotion || []).map(x => LOCO[x]).filter(Boolean))];
+  // (au sol, une bête qui vole d'abord marche lentement ; les autres vont à la vitesse que le tireur leur calcule, en km/h)
+  const kmh = T.vitesseCorps(f), vol = (f.locomotion || [])[0] === 'vol' || (f.locomotion || [])[0] === 'plane';
+  const groupe = robe.cadre.groupe || 2, id = idDe(g, l.id);
+  // (combien il y en a : les petites bêtes sont nombreuses, les chasseurs rares)
+  const effectif = Math.round(cl(3000 * Math.pow(M, -0.6), 12, 60000) / (chasseur ? 25 : 1)) || 1;
+  const { corps, traits } = corpsDe(id, f, q, robe, m, M, regime, loc);
+  // (ce que le tireur a tiré, pour mémoire : Lisière ne dessine que d'après le plan de corps ci-dessus. « ancetres » : de la
+  // survivante jusqu'à la lignée mère, avec le pas où chacune s'est séparée de la précédente)
+  corps.tireur = { graine: g, lignee: l.id, pas: p, il_y_a: h.fin - p, naissance: l.naissance, ...(l.parent == null ? {} : { parent: idDe(g, l.parent) }),
+    ancetres: T.ascendance(h, l.id).slice(0, -1).map(a => ({ id: idDe(g, a.id), nom: h.lignees[a.id].nom, de: a.de, a: a.a })),
+    mode, role: niche.role, regime: f.regime, signature: T.signature(f), plan: T.decrire(f), mythe: T.mythe(f), robe: robe.texte,
+    os: f.membres.map(x => ({ type: x.type, appui: !!x.appui, ...(x.os ? { haut: n(x.os.haut), milieu: n(x.os.milieu), bas: n(x.os.bas) } : {}), ...(x.envergure ? { envergure: n(x.envergure) } : {}) })),
+    mesures: { tronc: n(q.tronc), epaisseur: n(q.d), tete: n(q.tete), cou: n(q.cou), queue: n(q.queue) },
+    rangs: Object.fromEntries(['long', 'haut', 'cou', 'queue', 'tete'].map(k => [k, +rangDe(m, k).toFixed(2)])) };
+  return { climat: { T: robe.cadre.T, P: robe.cadre.P }, ligne: `  ${id.padEnd(15)} ${(f.nom || '').split(' ')[0].padEnd(11)} ${niche.role.padEnd(19)} ${mode.padEnd(10)} ${kg(M).padStart(8)}  ${T.decrire(f)} ; ${robe.texte}`,
+    taxon: {
+      id, nom: f.nom || l.nom || id, eteint: null, statut: 'stable',
       plan: {
         famille: 'animale', regime, masse_kg: n(M), taille_m: n(f.corps.longueur), locomotion: loc, sociabilite: n(cl(groupe / 10, 0.05, 0.9)),
         temperament: n(chasseur ? 0.5 : cl(0.2 + 0.08 * Math.log10(Math.max(M, 0.01)), 0.08, 0.5)), activite: ACTIVITE[robe.cadre.act] || 'diurne',
@@ -220,11 +242,33 @@ for (const g of GRAINES) {
       populations: [{ biome: LIEU, effectif, groupe: { forme: groupe >= 5 ? 'troupeau' : groupe >= 2 ? 'famille' : 'solitaire', nom: groupe >= 5 ? 'en troupeau' : groupe >= 2 ? 'en famille' : 'solitaire',
         sociabilite: n(cl(groupe / 10, 0.05, 0.9)), taille: { min: 1, typ: Math.max(1, Math.round(groupe)), max: Math.max(1, Math.round(1.6 * groupe)) } } }],
       phenotypes: [{ id: 'base', traits, frequence_par_biome: { [LIEU]: 1 } }],
-    });
-    resume.push(`  ${id.padEnd(13)} ${(f.nom || '').split(' ')[0].padEnd(11)} ${c.niche.role.padEnd(19)} ${c.genome.mode.padEnd(10)} ${(M >= 10 ? Math.round(M) + ' kg' : M >= 1 ? M.toFixed(1) + ' kg' : Math.round(1000 * M) + ' g').padStart(8)}  ${T.decrire(f)} ; ${robe.texte}`);
-  });
-  console.log(`graine ${g} : ${w.creatures.length} créatures (${source === 'monde' ? 'un monde des trois corps' : 'des niches libres'})`);
+    } };
 }
+// ce que Lisière joue d'une liste de bêtes (scripts/donnees.gd, faune) : au sol, 200 g au moins ; un lieu se joue s'il a une
+// proie et un chasseur qui sort la nuit (à défaut, un chasseur d'un kilo au moins)
+function jouees(taxons) {
+  const j = taxons.filter(t => t.plan.masse_kg >= 0.2 && t.plan.locomotion.some(x => SOL.includes(x)));
+  const ch = j.filter(t => t.plan.regime === 'carnivore' || (t.plan.regime === 'omnivore' && t.plan.masse_kg >= 15));
+  const nuit = ch.filter(t => t.plan.activite !== 'diurne'), sortent = nuit.length ? nuit : ch.filter(t => t.plan.masse_kg >= 1);
+  return { jouees: j.length, chasseurs: ch.length, proies: j.length - ch.length, se_joue: j.length > ch.length && sortent.length > 0 };
+}
+const NOMS = a => a === 0 ? 'aujourd\'hui' : `il y a ${a} million${a > 1 ? 's' : ''} d'années`;
+const histoires = GRAINES.map(g => { const x = histoireDe(g); console.log(`graine ${g} : ${x.h.lignees.length} lignées en ${x.h.fin} pas, ${x.h.vivantes.length} vivantes aujourd'hui` +
+  `${x.h.crises.length ? `, ${x.h.crises.length > 1 ? 'des crises' : 'une crise'} il y a ${x.h.crises.map(c => x.h.fin - c).join(' et ')} millions d'années` : ''} (${x.source === 'monde' ? 'un monde des trois corps' : 'des niches libres'})`); return x.h; });
+const epoques = [], climats = [];
+for (const a of EPOQUES) {
+  const liste = [], lignes = [];
+  for (const h of histoires) {
+    const p = h.fin - a;
+    if (p < 0) continue;
+    for (const l of h.lignees) if (vit(l, p)) { const x = taxonDe(h, l, p); liste.push(x.taxon); lignes.push(x.ligne); if (a === 0) climats.push(x.climat); }
+  }
+  const j = jouees(liste);
+  if (!j.se_joue) { console.log(`${NOMS(a)} : ${liste.length} créatures, mais rien à y jouer (${j.proies} proies, ${j.chasseurs} chasseurs) — époque laissée de côté`); if (a !== 0) continue; }
+  epoques.push({ il_y_a: a, nom: NOMS(a), taxons: liste, lignes, ...j });
+}
+const taxons = epoques[epoques.length - 1].taxons, resume = [];
+for (const e of epoques) resume.push(`— ${e.nom} : ${e.taxons.length} créatures, ${e.jouees} que le jeu joue (au sol, 200 g au moins), ${e.chasseurs} chasseurs`, ...e.lignes);
 
 // --- le décor : un lieu de Lisière, d'après le climat moyen des niches (ou --decor) ---
 const Tm = climats.reduce((a, c) => a + c.T, 0) / climats.length, Pm = climats.reduce((a, c) => a + c.P, 0) / climats.length;
@@ -233,16 +277,24 @@ const indexJeu = lire('index.json'), morceau = lire(`biomes/${DECOR}.json`), her
 const biome = { ...morceau.biome, id: LIEU, nom: 'Le monde test du tireur', milieu: 'terrestre', voisins: [], decor: DECOR };
 let commit = ''; try { commit = execFileSync('git', ['-C', FOURRETOUT, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(); } catch (e) { /* pas un dépôt git : tant pis */ }
 const monde = {
-  tireur: { graines: GRAINES, decor: DECOR, climat: { T: n(Tm), P: Math.round(Pm) }, fourretout: commit, le: new Date().toISOString().slice(0, 10) },
+  tireur: { graines: GRAINES, epoques: epoques.map(e => e.il_y_a), decor: DECOR, climat: { T: n(Tm), P: Math.round(Pm) }, fourretout: commit, le: new Date().toISOString().slice(0, 10) },
   index: {
     orvane: indexJeu.orvane, monde: { ...indexJeu.monde, nom: 'Le monde test du tireur' }, cycle: indexJeu.cycle, biomes: [biome], catalogue: {}, evenements: [],
     taxons: taxons.map(t => ({ id: t.id, nom: t.nom, famille: 'animale', regime: t.plan.regime, masse_kg: t.plan.masse_kg, statut: 'stable', effectif: t.populations[0].effectif, biomes: [LIEU] })),
   },
   lieu: { orvane: indexJeu.orvane, monde: morceau.monde, cycle: morceau.cycle, biome, taxons },
+  // les époques d'avant, la plus ancienne d'abord : les mêmes lignées (mêmes identifiants), avec leur corps de ce moment-là.
+  // Aujourd'hui, c'est lieu.taxons : il n'est pas répété ici.
+  epoques: epoques.map(e => ({ il_y_a: e.il_y_a, nom: e.nom, jouees: e.jouees, chasseurs: e.chasseurs, ...(e.il_y_a ? { taxons: e.taxons } : {}) })),
   herbier: { ...herbier, biome: LIEU },
 };
 fs.writeFileSync(SORTIE, JSON.stringify(monde));
 console.log(resume.join('\n'));
-const jouables = taxons.filter(t => t.plan.masse_kg >= 0.2 && t.plan.locomotion.some(l => ['marche', 'course', 'saut', 'fouissage', 'grimpe', 'reptation'].includes(l)));
-console.log(`${path.relative(JEU, SORTIE)} : ${taxons.length} créatures, dont ${jouables.length} que le jeu joue (au sol, 200 g au moins), ${jouables.filter(t => t.plan.regime === 'carnivore' || (t.plan.regime === 'omnivore' && t.plan.masse_kg >= 15)).length} chasseurs ; ` +
+// d'une époque à l'autre : qui était déjà là, qui est né, qui s'est éteint
+for (let i = 1; i < epoques.length; i++) {
+  const avant = new Set(epoques[i - 1].taxons.map(t => t.id)), apres = new Set(epoques[i].taxons.map(t => t.id));
+  console.log(`de « ${epoques[i - 1].nom} » à « ${epoques[i].nom} » : ${[...apres].filter(x => avant.has(x)).length} lignées continuent, ${[...apres].filter(x => !avant.has(x)).length} sont nées, ${[...avant].filter(x => !apres.has(x)).length} se sont éteintes`);
+}
+const dernier = epoques[epoques.length - 1];
+console.log(`${path.relative(JEU, SORTIE)} : ${epoques.length} époques (${epoques.map(e => e.il_y_a).join(', ')} millions d'années) ; aujourd'hui, ${taxons.length} créatures, dont ${dernier.jouees} que le jeu joue, ${dernier.chasseurs} chasseurs ; ` +
   `le décor : ${DECOR} (${Tm.toFixed(1)} °C, ${Math.round(Pm)} mm) ; ${(fs.statSync(SORTIE).size / 1024).toFixed(0)} Ko`);

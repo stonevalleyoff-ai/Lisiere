@@ -5,8 +5,8 @@ extends SceneTree
 # en jouant (la caméra grossit 1,35 fois), l'autre agrandie pour regarder le trait. Et la liste, dans l'ordre, à l'écran.
 #   outils/godot.sh --headless --path . -s outils/planche_betes.gd -- [--lieu foret] [--forme hexapode] [--id tiskata,dunvi]
 #       [--sortie /tmp/planche] [--colonnes 6] [--agrandi 3] [--tout]
-# --lieu tireur : le monde test du tireur (donnees/tireur.json) ; --tout : aussi les bêtes que le jeu ne joue pas (moins de
-# 200 g, ou qui ne font que voler ou nager).
+# --lieu tireur : le monde test du tireur (donnees/tireur.json), avec --epoque 36 pour ses bêtes d'il y a 36 millions d'années ;
+# --tout : aussi les bêtes que le jeu ne joue pas (moins de 200 g, ou qui ne font que voler ou nager).
 # Écrit <sortie>_jeu.png et <sortie>_agrandi.png.
 
 const Bestiaire := preload("res://scripts/bestiaire.gd")
@@ -41,7 +41,10 @@ func _init() -> void:
 			continue
 		var d = JSON.parse_string(FileAccess.get_file_as_string(chemin))
 		if lieu == "tireur":
-			d = d.get("lieu", {})
+			# (--epoque 36 : ses bêtes d'il y a 36 millions d'années ; sinon, celles d'aujourd'hui)
+			var epoque := int(_arg("--epoque", "0"))
+			var avant: Array = d.get("epoques", []).filter(func(e): return epoque > 0 and int(e.get("il_y_a", 0)) == epoque)
+			d = avant[0] if not avant.is_empty() else d.get("lieu", {})
 		for t in d.get("taxons", []):
 			var p = t.get("plan", {})
 			if typeof(t.get("eteint")) != TYPE_NIL or typeof(p) != TYPE_DICTIONARY or vus.has(t.get("id")):

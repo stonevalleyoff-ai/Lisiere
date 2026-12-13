@@ -158,14 +158,29 @@ Tant que le monde publié n'a pas de mémoire, on l'essaie à la main : `-- --me
 
 ## Le monde test du tireur
 
-Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les créatures du tireur (dépôt Fourretout, `tireur/`), qui tire des plans de corps, les passe au filtre de la physique et leur donne une robe. Il tient dans un seul fichier, `donnees/tireur.json` (84 Ko) : 36 créatures de trois mondes du tireur (graines 95, 22 et 59), dont le jeu joue les 31 qui vont à pied ou en rampant et pèsent 200 g au moins (8 chassent). Le décor est emprunté à la lande gardée (ses axes, son temps, son herbier).
+Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les créatures du tireur (dépôt Fourretout, `tireur/`), qui tire des plans de corps, les passe au filtre de la physique et leur donne une robe. Il tient dans un seul fichier, `donnees/tireur.json` (208 Ko) : trois mondes du tireur (graines 95, 22 et 59), à quatre époques de leur histoire. Aujourd'hui, 34 créatures, dont le jeu joue les 28 qui vont à pied ou en rampant et pèsent 200 g au moins (8 chassent). Le décor est emprunté à la lande gardée (ses axes, son temps, son herbier).
 
-**L'ouvrir** : `?tireur` au bout de l'adresse du jeu dans un navigateur, ou `-- --tireur` hors navigateur : l'écran-titre propose alors « Le monde test du tireur » à côté du monde d'Orvane. Sans cela, il ne se propose pas. Une partie qui s'y joue **ne se garde pas, n'entre ni au record ni au tableau des scores, et n'envoie rien à Orvane** (`scripts/principal.gd`, `monde_test` ; `scripts/lots.gd`) : un message le dit au réveil et à la fin.
+**L'ouvrir** : `?tireur` au bout de l'adresse du jeu dans un navigateur, ou `-- --tireur` hors navigateur : l'écran-titre propose alors « Le monde test du tireur » à côté du monde d'Orvane, puis une ligne par époque d'avant. Sans cela, il ne se propose pas. Une partie qui s'y joue **ne se garde pas, n'entre ni au record ni au tableau des scores, et n'envoie rien à Orvane** (`scripts/principal.gd`, `monde_test` ; `scripts/lots.gd`) : un message le dit au réveil et à la fin.
+
+**Ses époques.** Les créatures ne sont plus tirées une par une : elles sortent de **l'histoire** que le tireur déroule pour chaque monde (`tireur/selection.js`, `histoire`). Après une grande extinction, deux petits survivants ; puis 60 pas de descendance triée, où des lignées changent de corps, se séparent, se supplantent et s'éteignent (selon le monde, aucune, une ou deux crises tuent les gros). Un pas vaut un million d'années, par convention. `outils/tireur.js` garde quatre moments de cette histoire (`--epoques 54,36,18,0`, en millions d'années avant aujourd'hui) :
+
+| époque | créatures | que le jeu joue | chasseurs |
+| --- | --- | --- | --- |
+| il y a 54 millions d'années | 18 | 14 | 3 |
+| il y a 36 millions d'années | 24 | 18 | 4 |
+| il y a 18 millions d'années | 29 | 24 | 6 |
+| aujourd'hui | 34 | 28 | 8 |
+
+- **Une lignée garde son nom et son identifiant** d'une époque à l'autre (`tireur-<graine>-l<lignée>`) : seul son corps change. Des 14 lignées qui vont de la première époque à aujourd'hui, toutes ont au moins un réglage changé ; 7 ont changé de masse de plus d'un quart, 3 d'organes, 1 de forme (de six pattes à deux). Dans une même lignée, le corps bouge peu (l'écart médian sur `long` et `haut` est de 0,10) : les grands changements arrivent quand une branche part. La bête de 2,3 t d'aujourd'hui descend, par trois branches, d'une bête de 2 kg d'il y a 54 millions d'années.
+- **Les 20 lignées nées depuis la première époque descendent toutes d'une bête de cette époque.** `plan.corps.tireur` le garde : `lignee`, `parent`, `naissance` (le pas), `ancetres` (de la survivante à la lignée mère), `pas` et `il_y_a`. Le carnet le dit sous chaque bête croisée (« descend de Rapire », « une survivante de l'extinction »).
+- **Une époque ne s'ajoute que si elle se joue** (une proie et un chasseur qui sort la nuit) : au tout début de l'histoire (il y a 57 millions d'années et avant), aucun chasseur n'est encore né.
+- **Le jeu** : l'époque choisie à l'écran-titre va dans `donnees.epoque_test` (`scripts/donnees.gd` : `epoques_test`, `instantane_test`, `lieux_test`) ; le lieu reste le même (`tireur`), avec les bêtes de ce moment-là.
+- **Ce que l'histoire change** par rapport au tirage direct d'avant : tout descend de deux survivants par monde, les plans de corps sont donc moins variés (5 parmi les bêtes jouées d'aujourd'hui, contre 10 ; 2 sortes de peau, contre 4), et 12 des 28 bêtes jouées ont six pattes.
 
 **Chaque créature est traduite en plan de corps de Lisière** (`outils/tireur.js`) : elle arrive comme une lignée d'Orvane, avec une forme du jeu (`quadrupede`, `bipede`, `oiseau`, `serpent`), ses réglages (`long`, `haut`, `cou`, `tete`, `museau`, `oreilles`, `queue`), ses organes, son motif et ses couleurs. Ce sont donc les formes du jeu qui la dessinent (`scripts/bestiaire_*.gd`), à la même encre et aux mêmes proportions que les bêtes d'Orvane, et `scripts/bete.gd` la fait marcher comme elles.
 
 - **La forme** vient du plan de corps du tireur : deux paires de pattes ou plus, ou des nageoires, un quadrupède (trois paires de pattes se dessinent : `paires: 3`) ; une paire, un bipède, ou un oiseau s'il a un bec et des ailes de plumes ; aucune, un serpent (ailé s'il vole).
-- **Les proportions** : le squelette du tireur est celui d'un vrai animal (petite tête, long cou, longues pattes fines), le trait de Lisière est forcé (grosse tête, corps ramassé, pattes fortes). On ne garde donc du tireur que **le rang** de chaque mesure parmi ses créatures (sur 150 mondes, `--reference`), et on lui donne le réglage de même rang chez les lignées d'Orvane de la même forme (`donnees/biomes/`). La créature aux plus longues pattes du tireur a les pattes des plus hautes bêtes d'Orvane. Un tronc très court ne reçoit pas des pattes ou un cou qu'aucune lignée d'Orvane de cette longueur ne porte. Le banc vérifie qu'aucun réglage ne sort de ce que portent les bêtes d'Orvane.
+- **Les proportions** : le squelette du tireur est celui d'un vrai animal (petite tête, long cou, longues pattes fines), le trait de Lisière est forcé (grosse tête, corps ramassé, pattes fortes). On ne garde donc du tireur que **le rang** de chaque mesure parmi ses créatures (les lignées de 100 mondes, à cinq moments de leur histoire : `--reference`), et on lui donne le réglage de même rang chez les lignées d'Orvane de la même forme (`donnees/biomes/`). La créature aux plus longues pattes du tireur a les pattes des plus hautes bêtes d'Orvane. Un tronc très court ne reçoit pas des pattes ou un cou qu'aucune lignée d'Orvane de cette longueur ne porte. Le banc vérifie qu'aucun réglage ne sort de ce que portent les bêtes d'Orvane.
 - **La robe** : les couleurs du tireur (flanc, dos, ventre, iris), son dessin ramené aux motifs du jeu (rayures, taches, bandes, masque, uni), ses ornements traduits en organes du jeu (cornes, bois, corne nasale, défenses, collerette, huppe, crête, voile, plaques, piquants, cuirasse, éventail, panache, massue, ailes, nageoires). `plan.corps.tireur` garde ce que le tireur a tiré, pour mémoire : sa graine, son plan, les os de chaque membre, ses mesures et leur rang, le texte de sa robe.
 
 **Ce que les formes du jeu ont appris pour lui**, quatre réglages qu'aucune lignée d'Orvane ne porte, et sans lesquels rien ne change (les planches des neuf lieux gardés sont identiques au pixel près, avant et après) :
@@ -176,11 +191,11 @@ Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les 
 - `corps.couleurs.accent` : la couleur vive du tireur, quand il en a tiré une, sur les crêtes, les éventails et les collerettes (`scripts/bestiaire.gd`, `tons`).
 
 ```
-node outils/tireur.js [--graines 95,22,59] [--decor lande] [--reference 150] [--fourretout ../Fourretout]   # refaire donnees/tireur.json (il faut le dépôt Fourretout à côté)
-outils/godot.sh --path . -- --tireur                         # jouer : l'écran-titre propose le monde test
-outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu tireur --tout --sortie /tmp/tireur   # toutes ses créatures en une image
-outils/godot.sh --path . -- --betes --lieu tireur --figees --image /tmp/tireur                 # celles que le jeu joue, dans le vrai jeu
-outils/film.sh /tmp/film -- --vitrine --lieu tireur --heure jour                               # une scène jouée toute seule, filmée
+node outils/tireur.js [--graines 95,22,59] [--epoques 54,36,18,0] [--decor lande] [--reference 100] [--fourretout ../Fourretout]   # refaire donnees/tireur.json (il faut le dépôt Fourretout à côté ; une dizaine de secondes)
+outils/godot.sh --path . -- --tireur                         # jouer : l'écran-titre propose le monde test, époque par époque
+outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu tireur [--epoque 36] --tout --sortie /tmp/tireur   # toutes ses créatures en une image
+outils/godot.sh --path . -- --betes --lieu tireur [--epoque 36] --figees --image /tmp/tireur   # celles que le jeu joue, dans le vrai jeu
+outils/film.sh /tmp/film -- --vitrine --lieu tireur [--epoque 36] --heure jour                 # une scène jouée toute seule, filmée
 ```
 
 **Ce que le jeu en fait, et ce qu'il ne fait pas :**
@@ -190,7 +205,11 @@ outils/film.sh /tmp/film -- --vitrine --lieu tireur --heure jour                
 - les bras ne se voient pas sur un quadrupède (un « centaure » a seulement le poitrail haut), un bipède à quatre bras en montre deux, et quatre paires de pattes se dessinent comme trois ;
 - le museau n'est pas tiré par le tireur : sa longueur est tirée de la bête, dans celles d'Orvane ; seules les bêtes à poils ont des oreilles ;
 - celles qui ne font que nager ou voler, et celles de moins de 200 g, ne sont pas jouées (la règle du jeu, `scripts/donnees.gd`) ;
-- la conduite est celle du jeu, d'après le régime, la masse et l'heure d'activité ; l'effectif, le tempérament et la perception sont posés par `outils/tireur.js`, pas mesurés ; il n'y a pas de mémoire.
+- la conduite est celle du jeu, d'après le régime, la masse et l'heure d'activité ; l'effectif, le tempérament et la perception sont posés par `outils/tireur.js`, pas mesurés ; il n'y a pas de mémoire ;
+- **rien n'évolue pendant une partie, ni d'une partie à l'autre** : l'histoire est calculée d'avance, et on en joue un moment. Ce que le joueur fait aux bêtes ne pèse pas sur elle ;
+- dans l'histoire, le tri se fait par une note (six facteurs posés dans `tireur/selection.js`), pas par ce que les bêtes vivent dans le jeu ;
+- le décor (la lande, son climat, ses plantes) est le même à toutes les époques ; seule la robe d'une bête suit le climat de son époque ;
+- les trois mondes sont joués ensemble, dans un seul lieu : chacun a son histoire, ses crises et ses survivants.
 
 `outils/secours.js`, qui refait la copie gardée du monde d'Orvane, laisse `donnees/tireur.json` en place.
 

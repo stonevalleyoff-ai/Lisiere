@@ -253,11 +253,15 @@ func _memoire_forcee() -> void:
 
 
 # le monde test du tireur (donnees/tireur.json : des créatures tirées par le tireur, pas des lignées d'Orvane) se propose à
-# l'écran-titre quand on le demande : ?tireur au bout de l'adresse du jeu web, -- --tireur hors navigateur. Jamais dans l'essai
+# l'écran-titre quand on le demande : ?tireur au bout de l'adresse du jeu web, -- --tireur hors navigateur. Jamais dans l'essai.
+# --epoque 36 : l'époque qu'ouvrent la vitrine et le film (--lieu tireur), en millions d'années avant aujourd'hui
 func _monde_test_demande() -> void:
 	var args := OS.get_cmdline_user_args()
 	if "--essai" in args:
 		return
+	var i := args.find("--epoque")
+	if i >= 0 and i + 1 < args.size() and args[i + 1].is_valid_int():
+		donnees.epoque_test = maxi(0, int(args[i + 1]))
 	if "--tireur" in args:
 		test_propose = true
 	if OS.has_feature("web"):
@@ -422,11 +426,9 @@ func _lieux_du_titre() -> Array:
 	for l in donnees.lieux():
 		if str(l["id"]) == "prairie":
 			out.append({"id": "ouvert:monde", "nom": "Le monde d'Orvane", "lignees": l["lignees"], "detail": "tous ses biomes, d'un seul tenant"})
-	# (le monde test, si on l'a demandé : les créatures du tireur, dans un seul lieu — outils/tireur.js)
+	# (le monde test, si on l'a demandé : les créatures du tireur, dans un seul lieu, une ligne par époque — outils/tireur.js)
 	if test_propose:
-		var t: Dictionary = donnees.lieu_test()
-		if not t.is_empty():
-			out.append(t)
+		out.append_array(donnees.lieux_test())
 	return out
 
 
@@ -441,6 +443,10 @@ func _lieu_choisi(id: String) -> void:
 	if id.begins_with("ouvert:"):
 		# (on s'y éveille dans la prairie du centre : scripts/carte.gd)
 		_commencer("prairie", {}, true)
+	elif Donnees.epoque_de(id) >= 0:
+		# (le monde test, à l'époque choisie : le même lieu, avec les bêtes de ce moment-là)
+		donnees.epoque_test = Donnees.epoque_de(id)
+		_commencer(donnees.TEST)
 	else:
 		_commencer(id)
 
@@ -755,7 +761,7 @@ func _nouvelle_partie(gardee: Dictionary = {}) -> void:
 	terrain.suivre(joueur.position, true)
 	_dire_le_pays(biome)
 	if monde_test:
-		ui.message("Le monde test : ces bêtes sortent du tireur, pas d'Orvane. Cette partie ne se garde pas et n'envoie rien.", Color(0.75, 0.88, 1.0))
+		ui.message("Le monde test%s : ces bêtes sortent du tireur, pas d'Orvane. Cette partie ne se garde pas et n'envoie rien." % ("" if donnees.epoque_test <= 0 else ", " + Donnees.dire_epoque(donnees.epoque_test)), Color(0.75, 0.88, 1.0))
 	if donnees.memoire_forcee != "":
 		ui.message("Mémoire forcée, pour essayer : « %s ». Cette partie n'envoie rien à Orvane." % donnees.memoire_forcee, Color(0.75, 0.88, 1.0))
 	if climat.neige_sol >= R.NEIGE_AU_SOL:
