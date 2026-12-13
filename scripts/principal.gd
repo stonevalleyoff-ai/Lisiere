@@ -773,7 +773,7 @@ func _nouvelle_partie(gardee: Dictionary = {}) -> void:
 	_dire_le_pays(biome)
 	if monde_test:
 		ui.message("Le monde test%s : ces bêtes sortent du tireur, pas d'Orvane. Cette partie ne se garde pas et n'envoie rien." % ("" if donnees.epoque_test <= 0 else ", " + Donnees.dire_epoque(donnees.epoque_test)), Color(0.75, 0.88, 1.0))
-		ui.message("Ses populations changent d'une aube à l'autre : ce que tu chasses, le froid, la chaleur décident de celles qui naissent.", Color(0.78, 0.9, 0.72))
+		ui.message("Ses populations changent d'une aube à l'autre : celles que tu chasses, celles que tu gardes, les dents des chasseurs, la faim, le froid décident de celles qui naissent.", Color(0.78, 0.9, 0.72))
 	if donnees.memoire_forcee != "":
 		ui.message("Mémoire forcée, pour essayer : « %s ». Cette partie n'envoie rien à Orvane." % donnees.memoire_forcee, Color(0.75, 0.88, 1.0))
 	if climat.neige_sol >= R.NEIGE_AU_SOL:
@@ -1849,6 +1849,9 @@ func _raconter(b, action: String, moyen: String = "") -> void:
 # des actions de la mémoire, le monde les connaît depuis toujours
 func bete_apprivoisee(b) -> void:
 	_compter_elevage(b, "capture")
+	# (le monde test : ce qu'elle a de plus marqué auprès des siennes — c'est elle qui choisit qui garder)
+	if evolution != null and evolution.portrait(b) != "":
+		ui.message("%s : %s." % [b.nom, evolution.portrait(b)], Color(0.78, 0.9, 0.72))
 
 
 func bete_rendue(b) -> void:
@@ -1897,7 +1900,8 @@ func bete_foudroyee(b) -> void:
 func mordre(b) -> void:
 	if _mort >= 0.0:
 		return
-	var d := R.MORSURE + R.MORSURE_MASSE * log(float(b.masse) + 1.0) / log(10.0)
+	# (le monde test : sa morsure à elle, plus forte ou plus faible que celle des siennes ; scripts/evolution.gd)
+	var d := (R.MORSURE + R.MORSURE_MASSE * log(float(b.masse) + 1.0) / log(10.0)) * float(b.get_meta("morsure", 1.0))
 	var la_noire: bool = b.role == "noire"
 	if la_noire:
 		d = R.NOIRE_MORSURE
@@ -2031,10 +2035,11 @@ func _groupe(e: Dictionary, role: String, dmin: float, dmax: float) -> void:
 func _creer(e: Dictionary, role: String, p: Vector2):
 	var b = Bete.new()
 	if evolution != null:
-		# (le monde test : elle naît autour de ce que sa population est devenue — sa taille, sa méfiance)
+		# (le monde test : elle naît autour de ce que sa population est devenue — sa taille, sa méfiance, sa course, son cuir…)
 		e = evolution.individu(e, role)
-		evolution.inscrire(b, e)
 	b.preparer(e, role, self, biome)
+	if evolution != null:
+		evolution.inscrire(b, e)
 	b.position = p
 	b.maison = p
 	# (le monde ouvert : ce qu'on en verra, ce qu'on en chassera est compté dans son biome et sa parcelle d'Orvane)

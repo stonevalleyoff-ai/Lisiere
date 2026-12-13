@@ -213,35 +213,54 @@ outils/film.sh /tmp/film -- --vitrine --lieu tireur [--epoque 36] --heure jour  
 
 ### L'évolution en direct (un essai)
 
-Dans le monde test, et là seulement, deux traits de chaque population glissent d'une aube à l'autre, sous ce que la partie leur fait : **la méfiance** (de quelle distance une bête fuit) et **la taille** (sa longueur, donc sa masse, ce qu'elle encaisse, ce qu'elle donne de viande, et son dessin). C'est `scripts/evolution.gd`.
+Dans le monde test, et là seulement, huit traits de chaque population glissent d'une aube à l'autre, sous ce que la partie leur fait. C'est `scripts/evolution.gd`.
 
-- **Chaque bête qui naît** tire son audace et sa taille autour de la moyenne de sa population : dans un troupeau, aucune n'est pareille (6 % d'écart-type en longueur ; la méfiance va de 0,06 à 0,62 autour de 0,25).
-- **Celles qui meurent décident** : celles que la veilleuse tue ou prend au piège, celles que la foudre ou l'incendie emportent. À l'aube, on compare les survivantes à toutes celles de la journée ; la population en garde la moitié (l'héritabilité), et la génération suivante naît autour de la nouvelle moyenne. C'est l'équation de l'éleveur : réponse = héritabilité × écart de sélection.
-- **Le temps trie aussi**, mais par une règle posée, pas par ce qui se voit : une nuit glaciale emporte surtout les petites, un jour de canicule surtout les grosses (jusqu'à 35 % d'une population à la pire nuit).
-- **Ce qu'on en voit** : un message à l'aube (« Luzanas : celles que tu as prises étaient plus grosses que les autres. Celles qui naissent seront plus petites. »), les bêtes elles-mêmes (elles se dessinent à leur taille, par crans de 4 %), et une ligne sous chaque bête dans le carnet de fin de partie (« fuit de 9 % plus loin · 5 % plus petite »).
+| le trait | ce qu'il change dans le jeu | d'une bête à l'autre (écart-type) |
+| --- | --- | --- |
+| **la méfiance** | de quelle distance elle fuit, quand elle lâche prise | 0,7 en logit (de 0,06 à 0,62 autour de 0,25) |
+| **la taille** | sa longueur, donc sa masse, sa viande, son dessin ; ce qu'il faut pour porter un licol (3 kg), des sacoches (8 kg), une selle (25 kg) | 6 % en longueur |
+| **la vitesse** | sa course ; sellée, l'allure de celle qui la monte | 7 % |
+| **le flair** | d'où elle sent venir | 8 % |
+| **le cuir** (la défense) | ses points de vie. Il pèse : 10 % de points de vie en plus, 4 % de vitesse en moins | 10 % |
+| **la morsure** (l'attaque) | ce que prend sa morsure | 10 % |
+| **la peur du feu** | la distance où un chasseur se tient de la torche ; une monture qui ne le craint pas se laisse monter torche en main | 0,2 sur une échelle de −1 à 1 |
+| **le calme** (la monture) | apprivoisée : le temps qu'elle tient dans le noir avant de rompre sa longe, et de combien près un chasseur doit venir pour qu'elle se cabre | 25 % |
+
+- **Chaque bête qui naît** tire ses huit traits autour de la moyenne de sa population, et les porte : dans un troupeau, aucune ne court, ne sent, n'encaisse ni ne mord comme l'autre.
+- **Sa main trie.** Celles que la veilleuse tue ou prend au piège, celles que la foudre ou la Noire emportent : à l'aube, on compare les survivantes à toutes celles qu'elle a vues dans la journée. La population en garde la moitié (l'héritabilité), et la génération suivante naît autour de la nouvelle moyenne. C'est l'équation de l'éleveur : réponse = héritabilité × écart de sélection.
+- **Son troupeau trie aussi.** Une bête apprivoisée, encore à elle à l'aube, compte quatre fois parmi les survivantes : nourrie, gardée du noir, elle laisse plus de petits. Celle qui garde les calmes et laisse filer les nerveuses fait, de nuit en nuit, une population plus calme. Quand elle passe un licol, un message dit ce que la bête a de plus marqué (« plus calme et plus rapide que les siennes »).
+- **Le temps trie la taille**, par une règle posée : une nuit glaciale emporte surtout les petites, un jour de canicule surtout les grosses (jusqu'à 35 % d'une population à la pire nuit).
+- **Les bêtes se chassent entre elles, loin d'elle**, par une règle posée elle aussi : chaque nuit, les chasseurs du lieu prennent un quart des proies, à forces égales — surtout celles qui courent moins vite qu'eux, les sentent venir de moins loin, encaissent mal leur morsure ; et la faim emporte un quart des chasseurs — surtout ceux qui courent moins vite que les proies, les sentent de moins loin, mordent trop faiblement pour leur cuir. C'est une course : ce que gagne un camp presse l'autre. Toutes les populations du lieu la courent, même celles qu'elle n'a pas croisées.
+- **Ce qu'elle fait pèse sur cette course** : les chasseurs qu'elle tue ne chassent plus (si elle les tue tous, aucune proie n'est prise cette nuit-là), et les proies qu'elle prend manquent aux chasseurs (la faim en emporte jusqu'à deux fois plus).
+- **Tout écart coûte** : une population que rien ne pousse reperd 6 % de son écart par nuit. Ce qui ne sert plus se perd.
+- **Ce qu'on en voit** : les bêtes elles-mêmes ; deux lignes au plus à l'aube (« Luzanas : celles que tu as prises étaient plus grosses que les autres. Celles qui naissent seront plus petites. », « Les chasseurs du lieu mordent plus fort : +4 % depuis le premier soir. La faim prend les faibles de mâchoire. ») ; et une ligne sous chaque bête dans le carnet de fin de partie (« 4 % plus petite · court 4 % plus vite »).
 
 **Ce que l'essai force :** une nuit y vaut trois générations (`GENERATIONS`). Au rythme du réel, on ne verrait rien en une partie.
 
-**Ce que la chasse trie vraiment.** Mesuré avec de vraies bêtes du jeu et une chasseuse scriptée, sur 8 nuits et 3 graines (`-- --essai --seulement mesure-evolution 8 <chasseuse> <graine>`). L'écart est celui des bêtes tuées à toutes celles de la journée, en écarts-types.
+**Ce qui trie vraiment.** Mesuré avec de vraies bêtes du jeu et une chasseuse scriptée, sur 8 nuits et 3 graines (`-- --essai --seulement mesure-evolution 8 <chasseuse> <graine>`). L'écart est celui des bêtes tuées à toutes celles de la journée, en écarts-types ; à ces effectifs, un écart de moins de 0,15 est dans le bruit.
 
-| la chasseuse | tuées / vues | plus hardies que les autres | plus grosses que les autres |
+| la chasseuse | tuées / vues | ce que les tuées avaient de plus que les autres | à la nuit 8, course des proies / des chasseurs |
 | --- | --- | --- | --- |
-| va à la plus proche et la poursuit (`proche`) | 347 / 2 042 | +0,03 | +0,04 |
-| ne court pas plus de 4 s après une bête qui fuit (`courte:4`) | 204 / 1 487 | +0,12 | +0,06 |
-| prend la plus grosse de sa lignée (`trophee`) | 106 / 1 247 | +0,01 | **+0,58** |
-| la nuit, ne bouge pas et frappe les chasseurs qui viennent (`defense`) | 1 337 / 1 481 | +0,01 | 0,00 |
+| ne chasse pas (`aucun`) | 0 / 288 | — | +3,8 % / +6,6 % |
+| va à la plus proche et la poursuit (`proche`) | 223 / 1 424 | rien (le plus grand écart : +0,11) | +3,4 % / +7,8 % |
+| ne court pas plus de 4 s après une bête qui fuit (`courte:4`) | 229 / 1 361 | rien (lentes −0,11, coriaces +0,11) | +4,6 % / +8,2 % |
+| prend la plus grosse de sa lignée (`trophee`) | 139 / 1 563 | **la taille, +0,51** | +3,4 % / +7,4 % |
+| la nuit, ne bouge pas et frappe les chasseurs qui viennent (`defense`) | 984 / 1 125 | rien (0,03 au plus) | **+0,4 %** / +2,6 % |
+| de même, une torche à la main (`torche`) | 0 / 144 | — | +3,7 % / +6,9 % |
+| de même, auprès d'un feu de camp (`feu`) | 0 / 144 | — | +3,7 % / +6,9 % |
 
-- **Poursuivre ne trie rien** : la veilleuse court à 165 pixels par seconde, la plupart des proies à 100 ou 115. Fuir de plus loin ne sauve pas une bête, et les tuées ne sont ni plus hardies ni plus grosses que les autres. La population ne fait alors que dériver, au hasard des deux ou trois bêtes prises par lignée.
-- **Ne pas s'acharner** trie peut-être un peu la méfiance (+0,12 écart-type), mais c'est dans le bruit de la mesure (± 0,07).
-- **Choisir la plus grosse trie nettement** : en 8 nuits, la lignée la plus chassée (11 tuées sur 47 vues) a perdu 16 % en longueur, les autres de 2 à 7 %.
-- **La nuit, se défendre ne trie rien** : 9 chasseurs sur 10 qui viennent y meurent, hardis ou non (la chasseuse scriptée ne meurt pas).
-- En marchant sans poursuivre, on ne tue rien : toutes fuient avant qu'on soit à portée de lance.
+- **Par sa main, seule la chasse au trophée trie nettement** : la taille. Poursuivre ne trie ni la vitesse ni la méfiance : la veilleuse court à 165 pixels par seconde, la plupart des proies à 100 ou 115. Fuir plus vite ou de plus loin ne sauve pas une bête.
+- **La course des dents se voit** : sans elle, en 8 nuits, les proies courent 3,8 % plus vite, sentent de 4,7 % plus loin et encaissent 5,9 % de plus ; les chasseurs courent 6,6 % plus vite et mordent 4,8 % plus fort. En 14 nuits, les chasseurs courent 10 % plus vite et mordent 7 % plus fort : le monde test se durcit.
+- **Tuer les chasseurs l'arrête presque** : quand elle en tue 9 sur 10, les proies ne gagnent plus que 0,4 % en 8 nuits.
+- **Le feu ne trie rien** : la torche comme le feu de camp tiennent tous les chasseurs à distance (aucun à portée de lance en 24 nuits), et sans feu ils meurent presque tous, craintifs ou non. La peur du feu ne bouge donc que par le troupeau, ou au hasard.
+- **Le calme ne bouge que par le troupeau.** L'essai vérifie la règle (garder les trois plus calmes de trente rend la population plus calme) ; elle n'est pas mesurée en jeu, et les bêtes apprivoisées ne font pas de petits dans le jeu.
 
 **Les limites :**
 
-- le nombre de générations par nuit, l'héritabilité (0,5), l'écart-type de la taille et la règle du temps sont posés à la main ;
-- on ne suit que deux traits, par leur moyenne : la variété dans une population ne change pas, et il n'y a ni gènes ni mutations ;
-- la taille ne change que la masse, les points de vie, la viande et le dessin ; la vitesse et le flair restent ceux de la lignée ;
+- le nombre de générations par nuit, l'héritabilité (0,5), les écarts-types, le coût, le poids du troupeau, la règle du temps et celle des dents (les parts prises, ce que pèsent la course, le flair et le cuir) sont posés à la main ;
+- la chasse des bêtes entre elles est une règle, pas une scène : aucun chasseur ne poursuit une proie à l'écran, et chaque bête y pèse sa chance de passer la nuit, sans tirage ;
+- on suit les traits par leur moyenne : la variété dans une population ne change pas, et il n'y a ni gènes ni mutations ;
+- les chasseurs courent plus vite et mordent plus fort de nuit en nuit ; rien ne les borne que le coût et un plafond (+42 % de vitesse, +57 % de morsure) ;
 - au premier soir, les bêtes du monde test ont une méfiance de 0,25 : elles fuient d'un peu plus loin qu'avant cet essai (16 % en moyenne) ;
 - le réseau de physiologie des trois corps n'est pas dans Lisière : une population qui rapetisse ne reçoit pas le métabolisme ni la longévité de sa nouvelle taille ;
 - rien n'en est gardé d'une partie à l'autre, et rien n'en part vers Orvane.

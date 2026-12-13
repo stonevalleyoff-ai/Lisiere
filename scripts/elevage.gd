@@ -299,7 +299,8 @@ func _effroi(b) -> String:
 	if jeu.noire != null and jeu.noire.presente():
 		return "Elle tremble : quelque chose vient."
 	for c in jeu.get_tree().get_nodes_in_group("betes"):
-		if str(c.role) in ["chasseur", "rodeur"] and float(c.pv) > 0.0 and c.position.distance_to(b.position) < EFFROI:
+		# (le monde test : une bête calme laisse venir de plus près ; scripts/evolution.gd)
+		if str(c.role) in ["chasseur", "rodeur"] and float(c.pv) > 0.0 and c.position.distance_to(b.position) < EFFROI * float(b.get_meta("effroi", 1.0)):
 			return "Elle sent une bête, tout près : elle ne se laisse pas monter."
 	return ""
 
@@ -388,8 +389,9 @@ func porte_en_plus() -> int:
 
 
 # en selle : son allure
+# (le monde test : une bête plus rapide que les siennes porte plus vite ; scripts/evolution.gd)
 func allure() -> float:
-	return ALLURE if monture != null else 1.0
+	return ALLURE * clampf(float(monture.get_meta("allure", 1.0)) if is_instance_valid(monture) else 1.0, 0.6, 1.6) if monture != null else 1.0
 
 
 # « Agir » ne frappe pas ses bêtes
@@ -486,7 +488,8 @@ func maj(delta: float) -> void:
 			if not jeu.noire.faim.vient_prendre(b):
 				_prendre(b)
 				continue
-		if float(_noir[b]) > NOIR and not bool(b.montee):
+		# (le monde test : une bête calme tient plus longtemps dans le noir ; scripts/evolution.gd)
+		if float(_noir[b]) > NOIR * float(b.get_meta("noir", 1.0)) and not bool(b.montee):
 			if tient:
 				_affoler(b, delta)
 			else:
@@ -556,6 +559,8 @@ func prise_par_la_noire(b, filin: bool) -> void:
 	var nom := str(b.nom)
 	if monture == b:
 		descendre(true)
+	if jeu.get("evolution") != null:
+		jeu.evolution.morte(b, "noire")
 	betes.erase(b)
 	_noir.erase(b)
 	_affolee.erase(b)
@@ -570,6 +575,8 @@ func prise_par_la_noire(b, filin: bool) -> void:
 # la Noire la prend : il n'en reste rien
 func _prendre(b) -> void:
 	var nom := str(b.nom)
+	if jeu.get("evolution") != null:
+		jeu.evolution.morte(b, "noire")
 	betes.erase(b)
 	_noir.erase(b)
 	_affolee.erase(b)

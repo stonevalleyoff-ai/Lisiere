@@ -4260,7 +4260,7 @@ func _le_monde_test() -> void:
 
 
 # l'évolution en direct, dans le monde test (scripts/evolution.gd) : à part, dans une partie à elle. On y fait naître des
-# troupeaux, on en tue une part choisie, on passe l'aube, et on regarde ce qui naît ensuite
+# troupeaux, on en tue une part choisie, on en garde, on passe l'aube, et on regarde ce qui naît ensuite
 func _l_evolution_en_direct() -> void:
 	print("7 ter. L'évolution en direct, dans le monde test")
 	var D = jeu.donnees
@@ -4268,114 +4268,226 @@ func _l_evolution_en_direct() -> void:
 	D.epoque_test = 0
 	await jeu._commencer(D.TEST)
 	var E = jeu.evolution
-	verif(jeu.en_partie and jeu.monde_test and E != null and E.is_inside_tree() and E.lignees.size() >= 20 and E.nuit == 0,
-		"une partie dans le monde test suit ses populations (%d lignées), au premier soir" % (E.lignees.size() if E != null else 0))
+	var EL = jeu.elevage
+	verif(jeu.en_partie and jeu.monde_test and E != null and E.is_inside_tree() and E.lignees.size() >= 20 and E.nuit == 0 and E.TRAITS.size() == 8,
+		"une partie dans le monde test suit ses populations (%d lignées, %d traits chacune), au premier soir" % [E.lignees.size() if E != null else 0, E.TRAITS.size() if E != null else 0])
 	if E == null:
 		D.epoque_test = etait_epoque
 		return
 	E._r.seed = 20261213
+	# (la chasse des bêtes entre elles, coupée d'abord : ce que fait sa main, une chose à la fois ; elle a ses vérifications plus bas)
+	E.entre_elles = false
 	var jo = jeu.joueur
-	# (une proie de jour assez grosse pour que sa taille se voie, et une autre qu'on ne touchera pas)
+	var forme_de := func(x: Dictionary) -> String: return str(x["lignee"].get("plan", {}).get("corps", {}).get("forme", ""))
+	# (une proie de jour assez grosse pour que sa taille se voie ; une autre qu'on ne touchera pas ; une qu'on peut seller ; un chasseur)
 	var proies: Array = jeu.faune["proies_jour"].filter(func(x): return float(x["masse"]) >= 3.0 and float(x["masse"]) <= 400.0)
 	if proies.size() < 2:
 		proies = jeu.faune["proies_jour"]
 	var e: Dictionary = proies[0]
 	var autre: Dictionary = proies[1] if proies.size() > 1 else jeu.faune["chasseurs_nuit"][0]
+	var selles: Array = jeu.faune["proies_jour"].filter(func(x): return forme_de.call(x) == "quadrupede" and float(x["masse"]) >= 40.0 and str(x["id"]) != str(e["id"]) and str(x["id"]) != str(autre["id"]))
+	var chasseur_: Dictionary = jeu.faune["chasseurs_nuit"][0]
 	var id := str(e["id"])
+	var sd := func(k: String) -> float: return float(E.trait_de(k)["sd"])
 	var vider := func() -> void:
 		for b in jeu.get_tree().get_nodes_in_group("betes"):
 			b.remove_from_group("betes")
 			b.queue_free()
+		EL.betes.clear()
 		for k in E.lignees:
 			E.lignees[k]["cohorte"] = []
-	var troupeau := func(n_: int) -> Array:
+	var troupeau := func(de: Dictionary, role_: String, n_: int) -> Array:
 		var l := []
 		for i in n_:
-			l.append(jeu._creer(e, "proie", jo.position + Vector2(260.0 + 14.0 * float(i), 180.0)))
+			l.append(jeu._creer(de, role_, jo.position + Vector2(260.0 + 14.0 * float(i), 180.0)))
 		return l
 	var moy := func(l: Array, f: Callable) -> float:
 		var s_ := 0.0
 		for b in l:
 			s_ += float(f.call(b))
 		return s_ / maxf(1.0, float(l.size()))
+	var z_de := func(b, k: String) -> float: return float(b.get_meta("evo")["z"][k])
 	var fuite := func(b) -> float: return b._distance_fuite(true)
 	var masse := func(b) -> float: return b.masse
+	var course := func(b) -> float: return b.vitesse
+	var tuer := func(l: Array, n_: int) -> void:
+		for i in n_:
+			l[i].blesser(99999.0, jo.position)
 	vider.call()
-	# 1. un troupeau : chacune a sa taille et son audace, autour de celles de sa population
+	# 1. un troupeau : chacune a sa taille, son audace, sa course, son flair, son cuir, sa morsure, sa peur du feu, son calme
 	var t0 := Time.get_ticks_msec()
-	var a: Array = troupeau.call(40)
+	var a: Array = troupeau.call(e, "proie", 40)
 	var ms := Time.get_ticks_msec() - t0
+	var plan_e: Dictionary = e["lignee"]["plan"]
+	var v_lignee: float = 45.0 + 15.0 * float(plan_e.get("vitesse_rel", 4.0))
+	var f_lignee: float = 90.0 + 230.0 * float(plan_e.get("perception", 0.5))
 	var largeurs := {}
 	var masses: Array = a.map(func(b): return float(b.masse))
 	var craintes: Array = a.map(func(b): return float(b.crainte))
+	var courses: Array = a.map(func(b): return float(b.vitesse))
+	var feux: Array = a.map(func(b): return float(b.peur_feu))
 	var kit := true
+	var corps := true
 	for b in a:
 		largeurs[int(round(b.largeur * 4.0))] = true
 		# (sa méfiance à elle : celle de sa population, moins le pas du kit fois son audace — Orvane.individu)
-		var attendue := 1.0 / (1.0 + exp(-(log(E.MEFIANCE_0 / (1.0 - E.MEFIANCE_0)) - E.PAS_AUDACE * float(b.ecart))))
-		kit = kit and absf(float(b.crainte) - attendue) < 0.0005 and b.has_meta("evo")
+		var attendue := 1.0 / (1.0 + exp(-(log(E.MEFIANCE_0 / (1.0 - E.MEFIANCE_0)) - float(sd.call("mefiance")) * float(b.ecart))))
+		kit = kit and absf(float(b.crainte) - attendue) < 0.0005 and b.has_meta("evo") and absf(float(b.ecart) + float(z_de.call(b, "mefiance"))) < 0.0001
+		# (sa course : celle de sa lignée, fois ce qu'elle a d'elle, moins ce que pèse son cuir ; son flair ; ses points de vie,
+		# ceux de sa masse fois son cuir ; sa peur du feu ; ce que lisent sa morsure et l'élevage)
+		var cuir_: float = float(sd.call("cuir")) * float(z_de.call(b, "cuir"))
+		corps = corps and absf(float(b.vitesse) / v_lignee - exp(float(sd.call("vitesse")) * float(z_de.call(b, "vitesse")) - E.CUIR_PESE * cuir_)) < 0.001 \
+			and absf(float(b.flair) / f_lignee - exp(float(sd.call("flair")) * float(z_de.call(b, "flair")))) < 0.001 \
+			and absf(float(b.pv_max) / (8.0 + 22.0 * log(float(b.masse) + 1.0) / log(10.0)) - exp(cuir_)) < 0.001 and float(b.pv) == float(b.pv_max) \
+			and absf(float(b.peur_feu) - float(sd.call("feu")) * float(z_de.call(b, "feu")) * (0.5 if float(z_de.call(b, "feu")) < 0.0 else 1.0)) < 0.001 \
+			and absf(float(b.get_meta("morsure", 0.0)) - exp(float(sd.call("morsure")) * float(z_de.call(b, "morsure")))) < 0.001 \
+			and absf(float(b.get_meta("noir", 0.0)) - exp(float(sd.call("calme")) * float(z_de.call(b, "calme")))) < 0.001 and b.has_meta("effroi") and b.has_meta("allure")
 	var m0: float = float(e["masse"])
 	verif(kit and masses.min() < m0 * 0.85 and masses.max() > m0 * 1.15 and craintes.min() < 0.15 and craintes.max() > 0.4 and largeurs.size() >= 3 and largeurs.size() <= 9
 		and E.lignees[id]["cohorte"].size() == 40,
 		"un troupeau de %s (40) : chacune a sa taille (de %.1f à %.1f kg, %d tailles de dessin) et sa méfiance (de %.2f à %.2f), autour de celles de sa population ; dessiné en %d ms" % [
 		str(E.lignees[id]["nom"]), masses.min(), masses.max(), largeurs.size(), craintes.min(), craintes.max(), ms])
+	verif(corps and courses.min() < v_lignee * 0.9 and courses.max() > v_lignee * 1.1 and feux.min() < -0.1 and feux.max() > 0.2,
+		"et sa course (de %d à %d pixels par seconde, %d pour la lignée), son flair, son cuir (qui pèse : %d %% de vitesse pour 10 %% de points de vie), sa morsure, sa peur du feu (de %+.2f à %+.2f), son calme" % [
+		roundi(courses.min()), roundi(courses.max()), roundi(v_lignee), roundi(E.CUIR_PESE * 10.0), feux.min(), feux.max()])
 	var fuite0: float = moy.call(a, fuite)
 	var masse0: float = moy.call(a, masse)
+	var course0: float = moy.call(a, course)
 	# 2. elle tue les dix qui se laissent le mieux approcher : celles qui naissent ensuite fuient de plus loin
 	a.sort_custom(func(x, y): return float(x.crainte) < float(y.crainte))
 	var chassees0: int = jeu.chassees
-	for i in 10:
-		a[i].blesser(9999.0, jo.position)
+	tuer.call(a, 10)
 	jeu._aube()
 	var apres: Dictionary = E.etat(id)
 	var gardees: int = E.lignees[id]["cohorte"].size()
 	vider.call()
-	var b2: Array = troupeau.call(40)
+	var b2: Array = troupeau.call(e, "proie", 40)
 	var fuite1: float = moy.call(b2, fuite)
 	verif(jeu.chassees == chassees0 + 10 and E.nuit == 1 and float(apres["mefiance"]) > E.MEFIANCE_0 + 0.03 and float(apres["fuite"]) > 1.02 and fuite1 > fuite0 * 1.02
-		and gardees == 30 and absf(float(apres["taille"])) < 0.03 and E.dire(id).begins_with("fuit de "),
+		and gardees == 30 and E.dire(id).begins_with("fuit de "),
 		"elle tue les dix plus hardies : à l'aube, la méfiance de leur population passe de %.2f à %.2f, et le troupeau qui naît fuit de %d %% plus loin (%d → %d pixels) ; les 30 autres sont encore là (« %s »)" % [
 		E.MEFIANCE_0, float(apres["mefiance"]), roundi((fuite1 / fuite0 - 1.0) * 100.0), roundi(fuite0), roundi(fuite1), E.dire(id)])
 	# 3. elle tue les dix plus grosses : celles qui naissent ensuite sont plus petites, encaissent moins, donnent moins
 	b2.sort_custom(func(x, y): return float(x.masse) > float(y.masse))
-	for i in 10:
-		b2[i].blesser(9999.0, jo.position)
+	tuer.call(b2, 10)
 	var dits: Array = E.aube()
 	var apres2: Dictionary = E.etat(id)
 	vider.call()
-	var b3: Array = troupeau.call(40)
+	var b3: Array = troupeau.call(e, "proie", 40)
 	var masse1: float = moy.call(b3, masse)
-	var pv := func(b) -> float: return b.pv_max
-	verif(float(apres2["taille"]) < -0.01 and masse1 < masse0 * 0.97 and float(moy.call(b3, pv)) < float(moy.call(a, pv)) and dits.size() >= 1 and str(dits[0]).contains("plus grosses que les autres")
-		and E.dire(id).contains("plus petite"),
+	verif(float(apres2["taille"]) < -0.01 and masse1 < masse0 * 0.97 and dits.size() >= 1 and str(dits[0]).contains("plus grosses que les autres") and str(dits[0]).contains("seront plus petites"),
 		"elle tue les dix plus grosses : la population rapetisse de %.1f %% en longueur, le troupeau qui naît pèse %.1f kg au lieu de %.1f (« %s »)" % [
 		(1.0 - float(apres2["longueur"])) * 100.0, masse1, masse0, str(dits[0]) if dits.size() > 0 else "?"])
-	# 4. sans mort, rien ne bouge ; une population qu'elle n'a pas touchée non plus
-	var avant3 := [float(E.lignees[id]["logit"]), float(E.lignees[id]["taille"])]
+	# 4. elle tue les dix plus lentes : celles qui naissent ensuite courent plus vite
+	b3.sort_custom(func(x, y): return float(x.vitesse) < float(y.vitesse))
+	tuer.call(b3, 10)
+	var dits_v: Array = E.aube()
+	vider.call()
+	var b4: Array = troupeau.call(e, "proie", 40)
+	var course1: float = moy.call(b4, course)
+	# (les plus lentes sont aussi les plus coriaces : le cuir pèse. L'aube dit celui des deux traits qui a le plus bougé)
+	var dit_lentes := func(x) -> bool:
+		return (str(x).contains("plus lentes que les autres") and str(x).contains("seront plus rapides")) or (str(x).contains("plus coriaces que les autres") and str(x).contains("seront plus fragiles"))
+	verif(float(E.lignees[id]["moy"]["vitesse"]) > 0.015 and course1 > course0 * 1.015 and dits_v.any(dit_lentes),
+		"elle tue les dix plus lentes : le troupeau qui naît court à %d pixels par seconde au lieu de %d (« %s »)" % [roundi(course1), roundi(course0), str(dits_v[0]) if dits_v.size() > 0 else "?"])
+	# 5. une journée sans mort : rien ne la pousse, elle reperd un peu de son écart ; une population intacte ne bouge pas
+	var avant3: Dictionary = (E.lignees[id]["moy"] as Dictionary).duplicate()
 	var dits3: Array = E.aube()
 	var l_autre: Dictionary = E.lignees[str(autre["id"])]
-	verif(dits3.is_empty() and float(E.lignees[id]["logit"]) == avant3[0] and float(E.lignees[id]["taille"]) == avant3[1]
-		and float(l_autre["taille"]) == 0.0 and float(l_autre["logit"]) == float(l_autre["logit0"]) and E.dire(str(autre["id"])) == "",
-		"une journée sans mort ne change rien, et une population qu'elle n'a pas touchée (%s) est restée ce qu'elle était" % str(l_autre["nom"]))
-	# 5. le temps trie aussi : une nuit glaciale emporte surtout les petites, un jour brûlant les grosses
+	var rendu: float = pow(1.0 - E.COUT, E.GENERATIONS)
+	var revient := true
+	var intacte := true
+	for t in E.TRAITS:
+		revient = revient and absf(float(E.lignees[id]["moy"][t["id"]]) - float(avant3[t["id"]]) * rendu) < 0.000001
+		intacte = intacte and float(l_autre["moy"][t["id"]]) == 0.0
+	verif(dits3.is_empty() and revient and intacte and rendu < 0.95 and rendu > 0.9 and E.dire(str(autre["id"])) == "",
+		"une journée sans mort : rien ne la pousse, elle reperd %.0f %% de son écart (tout écart coûte) ; une population qu'elle n'a pas touchée (%s) est restée ce qu'elle était" % [
+		(1.0 - rendu) * 100.0, str(l_autre["nom"])])
+	# 6. le temps trie aussi : une nuit glaciale emporte surtout les petites, un jour brûlant les grosses
 	vider.call()
-	troupeau.call(40)
-	var t_avant: float = float(E.lignees[id]["taille"])
+	troupeau.call(e, "proie", 40)
+	var t_avant: float = float(E.lignees[id]["moy"]["taille"])
 	E.noter_air(0.05)
 	var dits_froid: Array = E.aube()
-	var t_froid: float = float(E.lignees[id]["taille"])
+	var t_froid: float = float(E.lignees[id]["moy"]["taille"])
 	var morts_froid: int = int((E.lignees[id]["suite"] as Array)[-1]["temps"])
 	vider.call()
-	troupeau.call(40)
+	troupeau.call(e, "proie", 40)
 	E.noter_air(0.95)
 	var dits_chaud: Array = E.aube()
-	var t_chaud: float = float(E.lignees[id]["taille"])
+	var t_chaud: float = float(E.lignees[id]["moy"]["taille"])
 	verif(t_froid > t_avant + 0.004 and t_chaud < t_froid - 0.004 and morts_froid >= 4 and morts_froid <= 28
 		and dits_froid.any(func(x): return str(x).contains("la nuit froide")) and dits_chaud.any(func(x): return str(x).contains("la chaleur")),
 		"une nuit glaciale en emporte %d sur 40, surtout des petites (la taille remonte de %.1f %%) ; un jour brûlant, surtout des grosses (elle redescend de %.1f %%)" % [
 		morts_froid, (exp(t_froid - t_avant) - 1.0) * 100.0, (1.0 - exp(t_chaud - t_froid)) * 100.0])
-	# 6. ce qui n'évolue pas : un écho ; et le carnet de fin de partie le dit, sous la bête
+	# 7. les chasseurs : elle tue les dix qui craignent le moins le feu — ceux qui naissent se tiennent plus loin de la torche ;
+	# et chacun mord à sa façon
+	vider.call()
+	var idc := str(chasseur_["id"])
+	var c1: Array = troupeau.call(chasseur_, "chasseur", 30)
+	var torche := func(b) -> float: return b._tenue_torche()
+	var torche0: float = moy.call(c1, torche)
+	c1.sort_custom(func(x, y): return float(z_de.call(x, "morsure")) > float(z_de.call(y, "morsure")))
+	var mord := []
+	for b in [c1[0], c1[-1]]:
+		jo.sante = 100.0
+		jeu.mordre(b)
+		mord.append([100.0 - float(jo.sante), (jeu.R.MORSURE + jeu.R.MORSURE_MASSE * log(float(b.masse) + 1.0) / log(10.0)) * float(b.get_meta("morsure"))])
+	jo.sante = 100.0
+	c1.sort_custom(func(x, y): return float(x.peur_feu) < float(y.peur_feu))
+	tuer.call(c1, 10)
+	var feu_avant: float = float(E.lignees[idc]["moy"]["feu"])
+	var dits_f: Array = E.aube()
+	vider.call()
+	var c2: Array = troupeau.call(chasseur_, "chasseur", 30)
+	var torche1: float = moy.call(c2, torche)
+	verif(float(E.lignees[idc]["moy"]["feu"]) > feu_avant * rendu + 0.03 and torche1 > torche0 + 1.0 and dits_f.any(func(x): return str(x).contains("à l'aise près du feu") and str(x).contains("craintives du feu")),
+		"elle tue les dix chasseurs les plus à l'aise près du feu : ceux qui naissent se tiennent à %d pixels de la torche au lieu de %d (« %s »)" % [
+		roundi(torche1), roundi(torche0), str(dits_f[0]) if dits_f.size() > 0 else "?"])
+	verif(absf(float(mord[0][0]) - float(mord[0][1])) < 0.01 and absf(float(mord[1][0]) - float(mord[1][1])) < 0.01 and float(mord[0][0]) > float(mord[1][0]) * 1.15,
+		"chacun mord à sa façon : le plus fort de mâchoire prend %.1f points de santé, le plus faible %.1f" % [float(mord[0][0]), float(mord[1][0])])
+	# 8. l'élevage : elle passe le licol aux trois plus calmes d'un troupeau, et les garde ; à l'aube, elles comptent plus que
+	# les autres, et celles qui naissent sont plus calmes. Une bête calme tient plus longtemps dans le noir, une rapide porte vite
+	vider.call()
+	if selles.is_empty():
+		verif(false, "le monde test a une proie à quatre pattes qu'on peut seller")
+	else:
+		var es: Dictionary = selles[0]
+		var ids := str(es["id"])
+		var s1: Array = troupeau.call(es, "proie", 30)
+		s1.sort_custom(func(x, y): return float(z_de.call(x, "calme")) > float(z_de.call(y, "calme")))
+		var licols: int = jeu.atelier.possede("licol")
+		jeu.atelier.objets["licol"] = 3
+		var prises := 0
+		for i in 3:
+			prises += 1 if EL.apprivoiser(s1[i]) else 0
+		var calme_d_elle: String = E.portrait(s1[0])
+		var noir_calme: float = float(s1[0].get_meta("noir"))
+		var noir_nerveuse: float = float(s1[-1].get_meta("noir"))
+		# (en selle sur la plus rapide, puis sur la plus lente : l'allure suit)
+		var par_course: Array = s1.slice(0, 3)
+		par_course.sort_custom(func(x, y): return float(x.get_meta("allure")) > float(y.get_meta("allure")))
+		EL.monture = par_course[0]
+		var allure_vite: float = EL.allure()
+		EL.monture = par_course[-1]
+		var allure_lente: float = EL.allure()
+		EL.monture = null
+		var calme_avant: float = float(E.lignees[ids]["moy"]["calme"])
+		var dits_e: Array = E.aube()
+		var gardees_e: int = int((E.lignees[ids]["suite"] as Array)[-1]["gardees"])
+		verif(prises == 3 and gardees_e == 3 and float(E.lignees[ids]["moy"]["calme"]) > calme_avant * rendu + 0.03 and calme_d_elle.contains("plus calme") and calme_d_elle.ends_with("que les siennes")
+			and dits_e.any(func(x): return str(x).contains("celles que tu gardes sont plus calmes")),
+			"elle passe le licol aux trois plus calmes d'un troupeau de %s (« %s ») et les garde : à l'aube, elles comptent %d fois, et la population se fait plus calme (« %s »)" % [
+			str(E.lignees[ids]["nom"]), calme_d_elle, int(E.TROUPEAU), str(dits_e[0]) if dits_e.size() > 0 else "?"])
+		verif(noir_calme > noir_nerveuse * 1.5 and allure_vite > allure_lente and absf(allure_vite - EL.ALLURE * float(par_course[0].get_meta("allure"))) < 0.001 and EL.allure() == 1.0,
+			"la plus calme tient %.0f secondes dans le noir avant de rompre sa longe, la plus nerveuse %.0f ; en selle, la plus rapide des trois va %.2f fois plus vite qu'à pied, la plus lente %.2f fois" % [
+			EL.NOIR * noir_calme, EL.NOIR * noir_nerveuse, allure_vite, allure_lente])
+		jeu.atelier.objets["licol"] = licols
+	# 9. ce qui n'évolue pas : un écho ; et le carnet de fin de partie le dit, sous la bête
 	var echo_: Dictionary = E.individu(e, "echo")
+	# (une population qui n'a pas bougé : celle qu'elle n'a pas touchée — le temps l'a triée comme les autres, on l'en remet)
+	for t in E.TRAITS:
+		E.lignees[str(autre["id"])]["moy"][t["id"]] = 0.0
 	var vues_g: Dictionary = jeu.vues
 	var renc_g: Dictionary = jeu.rencontres
 	jeu.vues = {id: e["nom"], str(autre["id"]): autre["nom"]}
@@ -4387,6 +4499,58 @@ func _l_evolution_en_direct() -> void:
 	verif(not echo_.has("evo") and dits_c.size() == 2 and dits_c[0] == E.dire(id) and dits_c[0] != ""
 		and (dits_c[1] == "une survivante de l'extinction" or dits_c[1].begins_with("descend de ")),
 		"le carnet de fin de partie dit ce que la population est devenue (« %s ») ; pour celle qui n'a pas bougé, de qui elle descend (« %s »)" % [dits_c[0], dits_c[1] if dits_c.size() > 1 else "?"])
+	# 10. loin d'elle, les bêtes se chassent entre elles. Les chasseurs du lieu prennent une part des proies, surtout les lentes
+	# et celles qui les sentent venir de moins loin ; la faim, une part des chasseurs, surtout les lents et les faibles de mâchoire
+	vider.call()
+	E.entre_elles = true
+	var foule := func(de: Dictionary, role_: String, n_: int) -> void:
+		for i in n_:
+			E.individu(de, role_)
+	var gagne := func(de: String, k: String, avant_: Dictionary) -> float: return float(E.lignees[de]["moy"][k]) - float(avant_[k]) * rendu
+	var av_p: Dictionary = (E.lignees[id]["moy"] as Dictionary).duplicate()
+	foule.call(e, "proie", 1000)
+	E.aube()
+	var q_p: Dictionary = (E.lignees[id]["suite"] as Array)[-1]
+	var av_c: Dictionary = (E.lignees[idc]["moy"] as Dictionary).duplicate()
+	foule.call(chasseur_, "chasseur", 1000)
+	E.aube()
+	var q_c: Dictionary = (E.lignees[idc]["suite"] as Array)[-1]
+	verif(int(q_p["dents"]) > 120 and int(q_p["dents"]) < 450 and int(q_p["faim"]) == 0 and float(gagne.call(id, "vitesse", av_p)) > 0.003 and float(gagne.call(id, "flair", av_p)) > 0.002,
+		"loin d'elle, les chasseurs du lieu prennent %d proies sur %d, surtout les lentes et les courtes de nez : celles qui naissent courent %.1f %% plus vite et sentent de %.1f %% plus loin" % [
+		int(q_p["dents"]), 1000, float(gagne.call(id, "vitesse", av_p)) * 100.0, float(gagne.call(id, "flair", av_p)) * 100.0])
+	# (av_c : d'avant la nuit des proies, où cette population n'a que perdu un peu de son écart ; d'où rendu²)
+	var gagne_c := func(k: String) -> float: return float(E.lignees[idc]["moy"][k]) - float(av_c[k]) * rendu
+	verif(int(q_c["faim"]) > 120 and int(q_c["faim"]) < 450 and int(q_c["dents"]) == 0 and float(gagne_c.call("vitesse")) > 0.003 and float(gagne_c.call("morsure")) > 0.003,
+		"et la faim emporte %d chasseurs sur %d, surtout les lents et les faibles de mâchoire : ceux qui naissent courent %.1f %% plus vite et mordent %.1f %% plus fort" % [
+		int(q_c["faim"]), 1000, float(gagne_c.call("vitesse")) * 100.0, float(gagne_c.call("morsure")) * 100.0])
+	# ce qu'elle y peut : les chasseurs qu'elle a tués ne chassent plus — cette nuit-là, aucune proie n'est prise ; et les
+	# proies qu'elle a prises manquent aux chasseurs — la faim en emporte davantage
+	foule.call(e, "proie", 1000)
+	foule.call(chasseur_, "chasseur", 40)
+	for x in E.lignees[idc]["cohorte"]:
+		x["morte"] = "chasse"
+	E.aube()
+	var q_sans: Dictionary = (E.lignees[id]["suite"] as Array)[-1]
+	foule.call(chasseur_, "chasseur", 1000)
+	foule.call(e, "proie", 400)
+	for x in E.lignees[id]["cohorte"]:
+		x["morte"] = "chasse"
+	E.aube()
+	var q_faim: Dictionary = (E.lignees[idc]["suite"] as Array)[-1]
+	verif(int(q_sans["dents"]) == 0 and int(q_faim["faim"]) > int(q_c["faim"]) * 1.25,
+		"elle tue tous les chasseurs qu'elle voit : cette nuit-là, aucune proie n'est prise loin d'elle (%d, contre %d) ; elle prend toutes les proies qu'elle voit : la faim emporte %d chasseurs au lieu de %d" % [
+		int(q_sans["dents"]), int(q_p["dents"]), int(q_faim["faim"]), int(q_c["faim"])])
+	# et sans elle, de nuit en nuit, c'est une course : les deux camps gagnent, et l'aube le dit quand un camp a gagné un pas
+	var dits_camps := []
+	for i in 14:
+		dits_camps.append_array(E.aube())
+	var cp_: Dictionary = E.camp("proie")
+	var cc_: Dictionary = E.camp("chasseur")
+	verif(float(cp_["course"]) > 0.02 and float(cp_["flair"]) > 0.02 and float(cc_["course"]) + float(cc_["morsure"]) > 0.03
+		and dits_camps.any(func(x): return str(x).begins_with("Les proies du lieu ") and str(x).contains("depuis le premier soir")),
+		"quatorze nuits sans elle : les proies du lieu courent %.0f %% plus vite et sentent de %.0f %% plus loin, les chasseurs courent %.0f %% plus vite et mordent %.0f %% plus fort (« %s »)" % [
+		(exp(float(cp_["course"])) - 1.0) * 100.0, (exp(float(cp_["flair"])) - 1.0) * 100.0, (exp(float(cc_["course"])) - 1.0) * 100.0, (exp(float(cc_["morsure"])) - 1.0) * 100.0,
+		str(dits_camps[0]) if dits_camps.size() > 0 else "?"])
 	vider.call()
 	D.epoque_test = etait_epoque
 
@@ -4398,8 +4562,10 @@ func _l_evolution_en_direct() -> void:
 # une bête qui fuit : elle ne prend que celles qui se laissent approcher), « grosse » (à la plus grosse qu'elle voit, et la
 # poursuit), « trophee » (à celle qui est la plus grosse pour sa lignée, et la poursuit), « courte:N » (à la plus proche, mais
 # elle ne court pas plus de N secondes après une bête qui fuit), « defense » (la nuit : elle ne bouge pas, et frappe les
-# chasseurs qui viennent à elle), « aucun » (elle ne chasse pas).
-# Imprime, nuit après nuit, qui est mort (son audace, sa taille, auprès de celles du troupeau) et ce que la population devient.
+# chasseurs qui viennent à elle), « torche » (de même, une torche à la main), « feu » (de même, auprès d'un feu de camp),
+# « aucun » (elle ne chasse pas).
+# Imprime, nuit après nuit, qui est mort et ce que les populations deviennent ; à la fin, trait par trait, l'écart des tuées à
+# toutes celles de la journée, en écarts-types.
 func _mesurer_l_evolution(nuits_: int, chasseur: String, graine_: int) -> void:
 	print("Mesure : l'évolution en direct, %d nuits, chasseuse « %s », graine %d" % [nuits_, chasseur, graine_])
 	var D = jeu.donnees
@@ -4410,25 +4576,39 @@ func _mesurer_l_evolution(nuits_: int, chasseur: String, graine_: int) -> void:
 	var R_ = jeu.R
 	E._r.seed = graine_
 	seed(graine_)
-	var de_nuit := chasseur == "defense"
+	var de_nuit := chasseur == "defense" or chasseur == "feu" or chasseur == "torche"
 	var role_ := "chasseur" if de_nuit else "proie"
 	var proies: Array = jeu.faune["chasseurs_nuit"] if de_nuit else jeu.faune["proies_jour"]
-	var bilan := [0, 0.0, 0.0, 0, 0.0, 0.0]   # tuées : combien, leur audace, leur taille ; vues : de même
+	var cles: Array = E.TRAITS.map(func(t): return str(t["id"]))
+	var tuees_n := 0
+	var vues_n := 0
+	var tuees_z := {}
+	var vues_z := {}
+	for k in cles:
+		tuees_z[k] = 0.0
+		vues_z[k] = 0.0
 	var hasard := RandomNumberGenerator.new()
 	hasard.seed = graine_ * 7919
 	var nee := func() -> void:
 		var e: Dictionary = proies[hasard.randi() % proies.size()]
 		var p: Vector2 = jo.position + Vector2.from_angle(hasard.randf() * TAU) * (hasard.randf_range(380.0, 620.0) if de_nuit else hasard.randf_range(520.0, 900.0))
 		jeu._creer(e, role_, p)
-	var jour_de_chasse := 110.0   # secondes de chasse par jour (un jour en compte 160 de lumière ; elle a autre chose à faire)
+	if chasseur == "feu":
+		# (un feu de camp bien garni, à deux pas d'elle ; l'horloge ne tourne pas pendant la mesure : il ne baisse pas)
+		var feu = jeu.Feu.new()
+		feu.jeu = jeu
+		feu.position = jo.position + Vector2(26.0, 0.0)
+		feu.bois = 40.0
+		jeu.monde.add_child(feu)
+		jeu.feux.append(feu)
+	var jour_de_chasse := 80.0 if de_nuit else 110.0   # secondes : une nuit ; ou ce qu'elle chasse d'un jour (160 de lumière)
 	var souffle := 14.0           # ce qu'elle court après une bête qui fuit, en secondes, avant d'en chercher une autre
 	if chasseur.begins_with("courte:"):
 		souffle = float(chasseur.trim_prefix("courte:"))
 	var en_fuite := 0.0
 	var dt := 0.05
-	var total := 0
 	for nuit_ in nuits_:
-		# (le milieu du jour ; ce qui reste d'hier est encore là, le jeu le compte dans la journée)
+		# (le milieu du jour, ou de la nuit ; ce qui reste d'hier est encore là, le jeu le compte dans la journée)
 		jeu.horloge = float(jeu.jour) * R_.DUREE + R_.DUREE * (0.86 if de_nuit else 0.25)
 		var cible = null
 		var depuis := 0.0
@@ -4441,6 +4621,8 @@ func _mesurer_l_evolution(nuits_: int, chasseur: String, graine_: int) -> void:
 			var vivantes: Array = jeu.get_tree().get_nodes_in_group("betes").filter(func(b): return b.role == role_ and b.pv > 0.0)
 			# (une mesure : elle ne meurt pas, pour qu'on voie ce que la chasse trie nuit après nuit)
 			jo.sante = 100.0
+			if chasseur == "torche":
+				jo.torche = 30.0
 			# (le jeu en garde une douzaine autour d'elle, et efface celles qui sont parties trop loin)
 			for b in vivantes:
 				if b.position.distance_to(jo.position) > 1600.0:
@@ -4456,7 +4638,7 @@ func _mesurer_l_evolution(nuits_: int, chasseur: String, graine_: int) -> void:
 						attente = 0.55
 						b.blesser(R_.DEGATS_LANCE, jo.position)
 						if b.pv <= 0.0 and b.has_meta("evo"):
-							morts.append(b.get_meta("evo"))
+							morts.append(b.get_meta("evo")["z"])
 			elif chasseur != "aucun":
 				if cible == null or not is_instance_valid(cible) or cible.pv <= 0.0 or not cible.is_in_group("betes") or t - depuis > 14.0 or cible.position.distance_to(jo.position) > 620.0 \
 						or (chasseur == "approche" and str(cible.etat) == "fuit") or en_fuite > souffle:
@@ -4470,7 +4652,7 @@ func _mesurer_l_evolution(nuits_: int, chasseur: String, graine_: int) -> void:
 							continue
 						var note: float = float(b.masse) * 1000.0 - d_ if chasseur == "grosse" else -d_
 						if chasseur == "trophee" and b.has_meta("evo"):
-							note = float(b.get_meta("evo")[4]) * 1000.0 - d_
+							note = float(b.get_meta("evo")["z"]["taille"]) * 1000.0 - d_
 						if note > mieux:
 							mieux = note
 							cible = b
@@ -4489,42 +4671,36 @@ func _mesurer_l_evolution(nuits_: int, chasseur: String, graine_: int) -> void:
 						var avant_pv: float = cible.pv
 						cible.blesser(R_.DEGATS_LANCE, jo.position)
 						if avant_pv > 0.0 and cible.pv <= 0.0 and cible.has_meta("evo"):
-							morts.append(cible.get_meta("evo"))
+							morts.append(cible.get_meta("evo")["z"])
 				else:
 					jo.deplacer(Vector2.ZERO, dt, jeu.monde)
 			for b in jeu.get_tree().get_nodes_in_group("betes"):
 				if is_instance_valid(b):
 					b._process(dt)
 			jo._process(dt)
-		# (qui est mort, auprès de tous ceux de la journée : l'audace, la taille)
+		# (qui est mort, auprès de tous ceux de la journée)
 		var n_c := 0
-		var s_e := 0.0
-		var s_z := 0.0
 		for id in E.lignees:
 			for x in E.lignees[id]["cohorte"]:
 				n_c += 1
-				s_e += float(x["ecart"])
-				s_z += float(x["z"])
-		var m_e := 0.0
-		var m_z := 0.0
-		for m in morts:
-			m_e += float(m[3])
-			m_z += float(m[4])
-		total += morts.size()
-		bilan = [bilan[0] + morts.size(), bilan[1] + m_e, bilan[2] + m_z, bilan[3] + n_c, bilan[4] + s_e, bilan[5] + s_z]
+				for k in cles:
+					vues_z[k] += float(x["z"][k])
+		for z in morts:
+			for k in cles:
+				tuees_z[k] += float(z[k])
+		tuees_n += morts.size()
+		vues_n += n_c
 		jeu._aube()
-		var s_m := 0.0
-		var s_t := 0.0
-		var plus := 0.0
+		var cp: Dictionary = E.camp("proie")
+		var cc: Dictionary = E.camp("chasseur")
+		var dents_ := 0
+		var faim_ := 0
 		for id in E.lignees:
-			var et: Dictionary = E.etat(id)
-			s_m += float(et["mefiance"])
-			s_t += float(et["taille"])
-			plus = maxf(plus, float(et["fuite"]))
-		var nl := float(E.lignees.size())
-		print("  nuit %d : %d bêtes vues, %d tuées (audace des tuées %+.2f, du troupeau %+.2f ; taille %+.2f, %+.2f) → méfiance moyenne %.3f, taille moyenne %+.2f %%, la lignée qui fuit le plus loin : ×%.2f" % [
-			nuit_ + 1, n_c, morts.size(), m_e / maxf(1.0, float(morts.size())), s_e / maxf(1.0, float(n_c)), m_z / maxf(1.0, float(morts.size())), s_z / maxf(1.0, float(n_c)),
-			s_m / nl, (exp(s_t / nl) - 1.0) * 100.0, plus])
+			dents_ += int((E.lignees[id]["suite"] as Array)[-1]["dents"])
+			faim_ += int((E.lignees[id]["suite"] as Array)[-1]["faim"])
+		print("  nuit %d : %d bêtes vues, %d tuées ; loin d'elle, %d proies prises, %d chasseurs morts de faim ; proies : course %+.1f %%, flair %+.1f %%, cuir %+.1f %% ; chasseurs : course %+.1f %%, flair %+.1f %%, morsure %+.1f %%" % [
+			nuit_ + 1, n_c, morts.size(), dents_, faim_, (exp(float(cp["course"])) - 1.0) * 100.0, (exp(float(cp["flair"])) - 1.0) * 100.0, (exp(float(cp["cuir"])) - 1.0) * 100.0,
+			(exp(float(cc["course"])) - 1.0) * 100.0, (exp(float(cc["flair"])) - 1.0) * 100.0, (exp(float(cc["morsure"])) - 1.0) * 100.0])
 	var lignes := []
 	for id in E.lignees:
 		var et: Dictionary = E.etat(id)
@@ -4535,9 +4711,9 @@ func _mesurer_l_evolution(nuits_: int, chasseur: String, graine_: int) -> void:
 			tuees_ += int(q["chasse"])
 		if tuees_ > 0:
 			lignes.append("%s (%d tuées sur %d vues) : %s" % [str(E.lignees[id]["nom"]), tuees_, vues, E.dire(id) if E.dire(id) != "" else "rien qui se dise"])
-	print("  en %d nuits, %d bêtes tuées. Par lignée :\n    %s" % [nuits_, total, "\n    ".join(PackedStringArray(lignes))])
-	print("  BILAN %s graine %d : %d tuées sur %d vues ; audace des tuées %+.3f, de toutes %+.3f ; taille des tuées %+.3f, de toutes %+.3f" % [chasseur, graine_, bilan[0], bilan[3],
-		bilan[1] / maxf(1.0, float(bilan[0])), bilan[4] / maxf(1.0, float(bilan[3])), bilan[2] / maxf(1.0, float(bilan[0])), bilan[5] / maxf(1.0, float(bilan[3]))])
+	print("  en %d nuits, %d bêtes tuées. Par lignée :\n    %s" % [nuits_, tuees_n, "\n    ".join(PackedStringArray(lignes))])
+	var ecarts: Array = cles.map(func(k): return "%s %+.3f" % [k, tuees_z[k] / maxf(1.0, float(tuees_n)) - vues_z[k] / maxf(1.0, float(vues_n))])
+	print("  BILAN %s graine %d : %d tuées sur %d vues ; écart des tuées à toutes : %s" % [chasseur, graine_, tuees_n, vues_n, " ; ".join(PackedStringArray(ecarts)) if tuees_n > 0 else "aucune tuée"])
 
 
 # le lieu sans bord, à part : ses noms ne se mêlent pas à ceux de la partie d'avant
