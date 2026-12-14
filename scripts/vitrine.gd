@@ -657,13 +657,20 @@ func _lancer() -> void:
 			les_r.append(b)
 		# (un arbre où grimper ; un buisson assez haut pour cacher la bête : l'herbier d'une lande a aussi des bruyères basses)
 		jeu.monde._poser("arbre", jr + Vector2(-190.0, -170.0), jeu.monde.palette["feuilles"], 9311)
+		# (la graine tire la plante dans l'herbier : on essaie des graines écartées, et on garde le plus haut des buissons)
+		var ou_b: Vector2 = jr + Vector2(60.0, -150.0)
+		var mieux_g := -1
+		var mieux_h: float = Profil.couvert_mini(les_r[2])
 		for k in 40:
-			# (la graine tire la plante dans l'herbier : des graines écartées, pour en voir toutes les plantes)
-			var o = jeu.monde._poser("buisson", jr + Vector2(60.0, -150.0), jeu.monde.palette["feuilles"], 9313 + k * 1237)
-			if o != null and str(o.genre) == "buisson" and float(o.hauteur) >= Profil.couvert_mini(les_r[2]):
-				break
-			if o != null:
-				jeu.monde.retirer(o)
+			var o = jeu.monde._poser("buisson", ou_b, jeu.monde.palette["feuilles"], 9313 + k * 1237)
+			if o == null:
+				continue
+			if str(o.genre) == "buisson" and float(o.hauteur) > mieux_h:
+				mieux_h = float(o.hauteur)
+				mieux_g = 9313 + k * 1237
+			jeu.monde.retirer(o)
+		if mieux_g >= 0:
+			jeu.monde._poser("buisson", ou_b, jeu.monde.palette["feuilles"], mieux_g)
 		get_tree().create_timer(2.4).timeout.connect(func():
 			for b in les_r:
 				if is_instance_valid(b):
