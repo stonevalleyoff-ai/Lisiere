@@ -158,6 +158,12 @@ func _lancer() -> void:
 	# (le compte de Stone Valley, sans réseau : la porte s'ouvre, refuse ce qui ne peut pas partir, et se ferme)
 	var S = jeu.session
 	var Ses := load("res://scripts/session.gd")
+	if S != null and S.uid == "u-ada":
+		# (le faux compte de l'essai, resté d'une passe coupée avant d'avoir tout remis comme avant : on l'oublie)
+		S.jeton = ""
+		S.uid = ""
+		S.email = ""
+		S._ecrire()
 	verif(S != null and not S.connecte() and str(Ses.URL).contains("ldazucyrnpewkqdneznc"), "le compte est celui de Stone Valley (le Supabase « Vallée de pierre »), et personne n'y est entré")
 	verif(S.dire("Invalid login credentials") == "adresse ou mot de passe incorrect" and S.dire("Email not confirmed").begins_with("adresse pas encore"), "les refus de Supabase sont dits en français")
 	var porte = jeu.ui._porte
@@ -4718,6 +4724,8 @@ func _le_comportement_des_lignees() -> void:
 	# 5. le couvert : elle se tapit derrière le buisson ; débusquée, elle file
 	var tapie_ := false
 	var debusquee := false
+	var etat_debusquee := ""
+	var trop_bas := false
 	if buisson != null:
 		var b3 = bete.call({"refuge": "couvert"}, J + Vector2(10.0, 70.0))
 		var le_sien3 = Profil._objet(b3, ["buisson"], J, Profil.couvert_mini(b3))
@@ -4732,15 +4740,22 @@ func _le_comportement_des_lignees() -> void:
 		pas.call(b3, 200)
 		tapie_ = tapie_ and b3.position.distance_to(la) < 1.0 and str(b3.etat) == "abritee"
 		jo.position = b3.position + Vector2(-20.0, 0.0)
+		var avant3 := "%s, à l'abri « %s », cerveau %s" % [str(b3.etat), str(b3._abri), "oui" if b3.cerveau != null else "non"]
 		pas.call(b3, 1)
 		debusquee = str(b3.etat) == "fuit"
+		if not debusquee:
+			etat_debusquee = "%s → %s, endormie %.1f, acculée %.1f, face « %s », pv %.0f" % [avant3, str(b3.etat), b3.endormie, b3._accule,
+				str(b3.profil.get("face", "")), b3.pv]
 		_oter(b3)
 		jo.position = J
 		# (un buisson plus bas qu'elle ne la cache pas : une grande bête n'y va pas — derrière un arbre, ou elle file)
 		var b3b = bete.call({"refuge": "couvert"}, J + Vector2(10.0, 70.0))
-		b3b.largeur = 260.0
+		# (assez grande pour que ce buisson-là ne la cache pas, quelle que soit la hauteur qu'il a dans ce lieu-ci)
+		b3b.largeur = maxf(260.0, (float(le_sien3.hauteur) + 1.0) * 10.0)
 		pas.call(b3b, 1)
-		debusquee = debusquee and Profil.couvert_mini(b3b) > float(le_sien3.hauteur) and (str(b3b.etat) == "fuit" or b3b._abri_p.distance_to(le_sien3.position) > 70.0)
+		# (elle file, ou va derrière autre chose — un arbre, un buisson plus haut —, mais pas derrière celui-là)
+		var derriere: Vector2 = le_sien3.position + (le_sien3.position - J).normalized() * (maxf(float(le_sien3.rayon), 6.0) + b3b.largeur * 0.15)
+		trop_bas = Profil.couvert_mini(b3b) > float(le_sien3.hauteur) and (str(b3b.etat) == "fuit" or b3b._abri != "couvert" or b3b._abri_p.distance_to(derriere) > 2.0)
 		_oter(b3b)
 	# 6. immobile : elle se fige, et ne part qu'au dernier moment
 	var b4 = bete.call({"refuge": "immobile"}, J + Vector2(0.0, -100.0))
@@ -4758,8 +4773,13 @@ func _le_comportement_des_lignees() -> void:
 	pas.call(b5, 400)
 	var posee: bool = (str(b5.etat) == "repos" or str(b5.etat) == "marche") and b5.perchee == 0.0 and b5.position.distance_to(J) > 500.0
 	_oter(b5)
-	verif(arbre != null and buisson != null and montee and perchee_ and delogee and tapie_ and debusquee and figee and en_l_air and posee,
-		"… celle qui grimpe monte à l'arbre (un galet l'en déloge), celle du couvert se tapit derrière un buisson à sa taille jusqu'à ce qu'on la débusque, celle qui se fige ne part qu'au dernier moment, celle qui vole s'enlève et se pose plus loin")
+	var rates := []
+	for x in [[arbre != null, "un arbre"], [buisson != null, "un buisson"], [montee, "montée"], [perchee_, "perchée"], [delogee, "délogée"],
+			[tapie_, "tapie"], [debusquee, "débusquée (%s)" % etat_debusquee], [trop_bas, "un buisson trop bas ne la cache pas"], [figee, "figée"], [en_l_air, "en l'air"], [posee, "posée"]]:
+		if not bool(x[0]):
+			rates.append(x[1])
+	verif(rates.is_empty(),
+		"… celle qui grimpe monte à l'arbre (un galet l'en déloge), celle du couvert se tapit derrière un buisson à sa taille jusqu'à ce qu'on la débusque, celle qui se fige ne part qu'au dernier moment, celle qui vole s'enlève et se pose plus loin" + ("" if rates.is_empty() else " — raté : " + ", ".join(rates)))
 	# 8. acculée : rattrapée en pleine fuite, frappée, celle qui attaque charge, celle qui menace se retourne et repart, l'autre court
 	var rattraper := func(face_: String, masse_: float) -> Array:
 		var b = bete.call({"face": face_}, J + Vector2(60.0, 0.0), "proie", masse_)
@@ -8472,11 +8492,16 @@ func _le_desert() -> void:
 	# une carcasse ensablée : de la ferraille
 	var ca: Dictionary = T.le_plus_proche("carcasse", Vector2.ZERO)
 	_remettre(Vector2(ca.get("p", Vector2.ZERO)) + Vector2(10.0, 4.0))
+	# (« Agir » frappe d'abord une bête à portée : celles du désert qui passeraient là, on les écarte)
+	for bt in get_tree().get_nodes_in_group("betes"):
+		if not (str(bt.role) in ["compagne", "echo", "noire"]) and bt.position.distance_to(j.position) < 200.0:
+			_oter(bt)
 	var fer0 := int(j.inventaire.get("ferraille", 0))
 	for k in 3:
 		jeu.agir()
 	verif(not ca.is_empty() and int(j.inventaire["ferraille"]) == fer0 + 3 and T.reste(ca) == 0,
-		"une vieille carcasse, à demi ensablée : trois morceaux de ferraille, puis plus rien")
+		"une vieille carcasse, à demi ensablée : trois morceaux de ferraille, puis plus rien" + ("" if int(j.inventaire.get("ferraille", 0)) == fer0 + 3 else
+		" (%d morceaux)" % (int(j.inventaire.get("ferraille", 0)) - fer0)))
 
 
 

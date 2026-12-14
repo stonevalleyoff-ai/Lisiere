@@ -1738,6 +1738,10 @@ func _noire(delta: float) -> void:
 				_mordre_si_pres(dj)
 			elif ordre == "efface":
 				clos = 1.0
+	if tenue_a != Vector2.INF and position.distance_to(tenue_a) > tenue_long:
+		# (tenue au collet, quoi qu'elle fasse — prise par la patte au bord du nœud, sonnée, ramassée —, son corps ne va pas
+		# plus loin que son filin : il la ramène d'un coup)
+		position = tenue_a + (position - tenue_a).normalized() * tenue_long
 	yeux_clos = move_toward(yeux_clos, clos, delta * (0.6 if clos > yeux_clos else 3.0))
 	couchee = move_toward(couchee, couche, delta * (0.5 if couche > couchee else 1.6))
 	de_face = move_toward(de_face, face, delta * 1.6)
