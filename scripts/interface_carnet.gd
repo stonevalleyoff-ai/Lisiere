@@ -215,6 +215,10 @@ class Fin extends Control:
 				_chiffres[i][1].text = mots[i]
 			var info: Dictionary = jeu.biome_info if "biome_info" in jeu else {}
 			_lieu.text = "%s, en %s — à la lisière d'un lieu vrai du monde d'Orvane" % [str(info.get("nom", jeu.biome)), str(jeu.saison)]
+			var test: bool = "monde_test" in jeu and jeu.monde_test
+			if test:
+				# (le monde test : ses bêtes sortent du tireur, à l'époque qu'on a choisie)
+				_lieu.text = "%s, %s — des créatures du tireur, pas des lignées d'Orvane" % [str(info.get("nom", jeu.biome)), Donnees.dire_epoque(jeu.donnees.epoque_test)]
 			# (chaque bête croisée, et sa lignée dans la faune du lieu : elle est dessinée comme dans la partie)
 			# (et ce que sa population a appris des joueurs, dit en quelques mots : scripts/donnees.gd, dire_memoire)
 			var lignees := {}
@@ -227,6 +231,11 @@ class Fin extends Control:
 			for id in jeu.vues:
 				liste.append({"id": id, "nom": str(jeu.vues[id]), "n": int(jeu.rencontres.get(id, 0)), "chasse": int(jeu.prelevements.get(id, 0)),
 					"lignee": lignees.get(str(id), {}), "dit": Donnees.dire_memoire(memoires.get(str(id), {}))})
+				# (dans le monde test, à la place : ce que sa population est devenue pendant la partie (scripts/evolution.gd) ;
+				# et, si rien n'a bougé, de qui la bête descend)
+				if test and liste[-1]["dit"] == "":
+					var evo: String = jeu.evolution.dire(str(id)) if "evolution" in jeu and jeu.evolution != null else ""
+					liste[-1]["dit"] = evo if evo != "" else Donnees.dire_ascendance(liste[-1]["lignee"])
 			_planches.remplir(liste, str(jeu.biome))
 		else:
 			_lieu.text = ""

@@ -43,6 +43,8 @@ const Pistage := preload("res://scripts/pistage.gd")
 const Atelier := preload("res://scripts/atelier.gd")
 const Jardin := preload("res://scripts/jardin.gd")
 const Elevage := preload("res://scripts/elevage.gd")
+const Evolution := preload("res://scripts/evolution.gd")
+const Profil := preload("res://scripts/profil.gd")
 const Botanique := preload("res://scripts/botanique.gd")
 const Reperes := preload("res://scripts/reperes.gd")
 const Galet := preload("res://scripts/galet.gd")
@@ -84,6 +86,8 @@ var biome_info: Dictionary = {}
 var faune: Dictionary = {}
 var saison := "été"
 var ouvert := false           # le monde ouvert (MONDE-OUVERT.md)
+var monde_test := false       # le monde test du tireur (scripts/donnees.gd, TEST) : rien ne s'y garde, rien n'en part vers Orvane
+var test_propose := false     # … et l'écran-titre le propose : ?tireur au bout de l'adresse du jeu web, -- --tireur hors navigateur
 var carte                     # sa carte (scripts/carte.gd) ; null : un lieu fermé, ou la carte manque
 var _region := -1             # la région où est la veilleuse
 var decouvertes := {}         # les régions où elle est entrée (leur rang sur la carte) : la carte du carnet les montre
@@ -106,6 +110,7 @@ var pistage                   # l'affût et la lecture des pistes (scripts/pista
 var atelier                   # ce qu'elle fabrique, porte et pose (scripts/atelier.gd)
 var jardin                      # ce qu'elle sème et récolte (scripts/jardin.gd)
 var elevage                     # les bêtes qu'elle apprivoise (scripts/elevage.gd)
+var evolution                   # (le monde test) ses populations, qui changent d'une nuit à l'autre (scripts/evolution.gd)
 var botanique                   # les herbes, ce qu'elle en sait, ce qu'elle en prépare (scripts/botanique.gd)
 var reperes                     # la carte : ce qu'elle a parcouru, ce qu'elle y a écrit (scripts/reperes.gd)
 var terrain                     # le sol des pays qui ont leur caractère : fondrières, failles, fumerolles, ce qu'on y ramasse (scripts/biome_terrain.gd)
@@ -212,6 +217,7 @@ func _ready() -> void:
 	Orvane.monde = R.MONDE_DES_LOTS
 	Orvane.cle_jeu = R.CLE_JEU
 	_memoire_forcee()
+	_monde_test_demande()
 	if "--essai" in OS.get_cmdline_user_args():
 		essai = Essai.new()
 		add_child(essai)
@@ -247,6 +253,24 @@ func _memoire_forcee() -> void:
 		donnees.memoire_forcee = nom
 	else:
 		print("--memoire : « %s » n'est pas une mémoire connue (%s) ; rien n'est forcé." % [nom, ", ".join(PackedStringArray(Donnees.MEMOIRES.keys()))])
+
+
+# le monde test du tireur (donnees/tireur.json : des créatures tirées par le tireur, pas des lignées d'Orvane) se propose à
+# l'écran-titre quand on le demande : ?tireur au bout de l'adresse du jeu web, -- --tireur hors navigateur. Jamais dans l'essai.
+# --epoque 36 : l'époque qu'ouvrent la vitrine et le film (--lieu tireur), en millions d'années avant aujourd'hui
+func _monde_test_demande() -> void:
+	var args := OS.get_cmdline_user_args()
+	if "--essai" in args:
+		return
+	var i := args.find("--epoque")
+	if i >= 0 and i + 1 < args.size() and args[i + 1].is_valid_int():
+		donnees.epoque_test = maxi(0, int(args[i + 1]))
+	if "--tireur" in args:
+		test_propose = true
+	if OS.has_feature("web"):
+		var q = JavaScriptBridge.eval("new URLSearchParams(window.location.search).has('tireur') ? 'oui' : ''", true)
+		if typeof(q) == TYPE_STRING and str(q) == "oui":
+			test_propose = true
 
 
 # le compteur d'images par seconde, discret, en haut au milieu. Il s'allume et s'éteint à la pause (basculer_ips), et le choix
@@ -398,18 +422,34 @@ func _version_du_jeu() -> String:
 
 # ce qu'on propose à l'écran-titre : le monde d'Orvane, d'un seul tenant (MONDE-OUVERT.md), où l'on s'éveille dans la prairie
 # du centre. Les lieux d'un seul biome ne se proposent plus (le jeu sait toujours les jouer : l'essai, la vitrine, une partie
-# gardée d'avant). Il faut que la prairie se lise : sinon, rien ne se propose
+# gardée d'avant). Il faut que la prairie se lise : sinon, rien ne se propose. Le monde test du tireur ne s'y ajoute que si on
+# l'a demandé (_monde_test_demande)
 func _lieux_du_titre() -> Array:
+	var out := []
 	for l in donnees.lieux():
 		if str(l["id"]) == "prairie":
-			return [{"id": "ouvert:monde", "nom": "Le monde d'Orvane", "lignees": l["lignees"], "detail": "tous ses biomes, d'un seul tenant"}]
-	return []
+			out.append({"id": "ouvert:monde", "nom": "Le monde d'Orvane", "lignees": l["lignees"], "detail": "tous ses biomes, d'un seul tenant"})
+	# (le monde test, si on l'a demandé : les créatures du tireur, dans un seul lieu, une ligne par époque — outils/tireur.js)
+	if test_propose:
+		out.append_array(donnees.lieux_test())
+	return out
+
+
+# ce que la partie compte pour Orvane (une rencontre, un prélèvement, une blessure…) ; rien dans le monde test : ses bêtes ne
+# sont pas des lignées d'Orvane, et ce qui est compté se garde d'un lancement à l'autre (addons/orvane, garder)
+func _compter(taxon: String, biome_: String, action: String, n: float = 1.0, phenotype: String = "", parcelle: String = "", age: String = "", moyen: String = "") -> void:
+	if not monde_test:
+		Orvane.compter(taxon, biome_, action, n, phenotype, parcelle, age, moyen)
 
 
 func _lieu_choisi(id: String) -> void:
 	if id.begins_with("ouvert:"):
 		# (on s'y éveille dans la prairie du centre : scripts/carte.gd)
 		_commencer("prairie", {}, true)
+	elif Donnees.epoque_de(id) >= 0:
+		# (le monde test, à l'époque choisie : le même lieu, avec les bêtes de ce moment-là)
+		donnees.epoque_test = Donnees.epoque_de(id)
+		_commencer(donnees.TEST)
 	else:
 		_commencer(id)
 
@@ -433,6 +473,7 @@ func _commencer(b: String, gardee: Dictionary = {}, ouvert_: bool = false) -> vo
 	if b == "":
 		return
 	ouvert = ouvert_ or bool(gardee.get("ouvert", false))
+	monde_test = b == donnees.TEST
 	carte = Carte.lire(donnees.index.get("biomes", [])) if ouvert else null
 	if carte != null:
 		# (le monde ouvert : on s'éveille dans la prairie du centre)
@@ -657,6 +698,15 @@ func _nouvelle_partie(gardee: Dictionary = {}) -> void:
 		botanique.jeu = self
 		reperes = Reperes.new()
 		reperes.jeu = self
+	# (le monde test : ses populations évoluent sous ce que la partie leur fait ; ailleurs, la mémoire des lignées est à Orvane)
+	if evolution != null:
+		evolution.queue_free()
+		evolution = null
+	if monde_test:
+		evolution = Evolution.new()
+		evolution.jeu = self
+		add_child(evolution)
+		evolution.commencer(faune)
 	atelier.commencer()
 	elevage.vider()
 	reperes.vider()
@@ -713,7 +763,7 @@ func _nouvelle_partie(gardee: Dictionary = {}) -> void:
 	partie_id = ""
 	noire.commencer()
 	atelier.semer_vestiges()
-	if essai == null:
+	if essai == null and not monde_test:
 		PartieGardee.effacer()
 		# (une partie nouvelle : elle remplacera celle du compte)
 		if session != null:
@@ -722,6 +772,9 @@ func _nouvelle_partie(gardee: Dictionary = {}) -> void:
 	ui.message("Tu t'éveilles à la lisière : %s, %s. Le jour baisse vite." % [str(biome_info.get("nom", biome)), saison])
 	terrain.suivre(joueur.position, true)
 	_dire_le_pays(biome)
+	if monde_test:
+		ui.message("Le monde test%s : ces bêtes sortent du tireur, pas d'Orvane. Cette partie ne se garde pas et n'envoie rien." % ("" if donnees.epoque_test <= 0 else ", " + Donnees.dire_epoque(donnees.epoque_test)), Color(0.75, 0.88, 1.0))
+		ui.message("Ses populations changent d'une aube à l'autre : celles que tu chasses, celles que tu gardes, les dents des chasseurs, la faim, le froid décident de celles qui naissent.", Color(0.78, 0.9, 0.72))
 	if donnees.memoire_forcee != "":
 		ui.message("Mémoire forcée, pour essayer : « %s ». Cette partie n'envoie rien à Orvane." % donnees.memoire_forcee, Color(0.75, 0.88, 1.0))
 	if climat.neige_sol >= R.NEIGE_AU_SOL:
@@ -1112,7 +1165,7 @@ func _voit(b) -> bool:
 # le galet est arrivé : sur la bête qu'il visait, si elle est encore là où il tombe ; sinon dans l'herbe
 func galet_arrive(g) -> void:
 	var b = g.cible
-	if b != null and is_instance_valid(b) and b.is_in_group("betes") and b.pv > 0.0 and g.position.distance_to(Galet.vise(b)) < 12.0 + b.largeur * 0.3:
+	if b != null and is_instance_valid(b) and b.is_in_group("betes") and b.pv > 0.0 and b.terree < 0.5 and g.position.distance_to(Galet.vise(b)) < 12.0 + b.largeur * 0.3:
 		# (sur une bête : le coup mat, et la pierre qui sonne, haut et bref)
 		sons.jouer("coup", -4.0, randf_range(1.25, 1.45))
 		sons.jouer("pierre", -15.0, randf_range(1.9, 2.15))
@@ -1140,6 +1193,9 @@ func agir() -> void:
 	var d0 := R.PORTEE_COUP
 	for b in get_tree().get_nodes_in_group("betes"):
 		if b.role == "echo" or b.role == "compagne":
+			continue
+		if b.terree > 0.5 or b.perchee > 0.5:
+			# (le monde test : au fond de son terrier, perchée, en l'air, la main ne l'atteint pas ; scripts/profil.gd)
 			continue
 		var d: float = p.distance_to(b.position) - b.largeur * 0.3
 		if d < d0:
@@ -1757,8 +1813,10 @@ func _chasseur_le_plus_proche() -> float:
 
 func bete_tuee(b) -> void:
 	chassees += 1
+	if evolution != null:
+		evolution.morte(b, "chasse")
 	# (la veilleuse n'a que ses poings et sa lance : au corps à corps ; dans le lieu, et la parcelle, où vivait la bête)
-	Orvane.compter(b.id, str(b.get_meta("biome", biome)), "prelevement", 1.0, "", str(b.get_meta("parcelle", "")), "", "melee")
+	_compter(b.id, str(b.get_meta("biome", biome)), "prelevement", 1.0, "", str(b.get_meta("parcelle", "")), "", "melee")
 	prelevements[b.id] = int(prelevements.get(b.id, 0)) + 1
 	var viande := clampi(int(round(pow(b.masse, 0.4))), 1, 6)
 	joueur.inventaire["viande"] = int(joueur.inventaire["viande"]) + viande
@@ -1785,7 +1843,7 @@ func bete_tuee(b) -> void:
 # la bête, comme une rencontre ou un prélèvement. Le kit ne
 # garde ces actions que si le monde lu tient la mémoire (Orvane.memoire_eveillee) ; la fin ne dit que ce qui part.
 func _raconter(b, action: String, moyen: String = "") -> void:
-	Orvane.compter(b.id, str(b.get_meta("biome", biome)), action, 1.0, "", str(b.get_meta("parcelle", "")), "", moyen)
+	_compter(b.id, str(b.get_meta("biome", biome)), action, 1.0, "", str(b.get_meta("parcelle", "")), "", moyen)
 	if Orvane.memoire_eveillee():
 		appris[action] = int(appris.get(action, 0)) + 1
 
@@ -1795,6 +1853,9 @@ func _raconter(b, action: String, moyen: String = "") -> void:
 # des actions de la mémoire, le monde les connaît depuis toujours
 func bete_apprivoisee(b) -> void:
 	_compter_elevage(b, "capture")
+	# (le monde test : ce qu'elle a de plus marqué auprès des siennes — c'est elle qui choisit qui garder)
+	if evolution != null and evolution.portrait(b) != "":
+		ui.message("%s : %s." % [b.nom, evolution.portrait(b)], Color(0.78, 0.9, 0.72))
 
 
 func bete_rendue(b) -> void:
@@ -1804,7 +1865,7 @@ func bete_rendue(b) -> void:
 func _compter_elevage(b, action: String) -> void:
 	if b == null or not is_instance_valid(b) or str(b.id) == "":
 		return
-	Orvane.compter(b.id, str(b.get_meta("biome", biome)), action, 1.0, "", str(b.get_meta("parcelle", "")))
+	_compter(b.id, str(b.get_meta("biome", biome)), action, 1.0, "", str(b.get_meta("parcelle", "")))
 	appris[action] = int(appris.get(action, 0)) + 1
 
 
@@ -1833,6 +1894,8 @@ func _blessees_en_vie() -> void:
 
 # une bête tuée par la foudre ou par l'incendie : ce n'est pas une chasse (rien n'est compté, ni pour la partie ni pour Orvane)
 func bete_foudroyee(b) -> void:
+	if evolution != null:
+		evolution.morte(b, "ciel")
 	effets.mort(b.position, b.robe, b.largeur)
 	if joueur != null and joueur.position.distance_to(b.position) < 420.0:
 		ui.message("%s : la foudre l'a prise." % b.nom, Color(0.98, 0.9, 0.6))
@@ -1841,7 +1904,8 @@ func bete_foudroyee(b) -> void:
 func mordre(b) -> void:
 	if _mort >= 0.0:
 		return
-	var d := R.MORSURE + R.MORSURE_MASSE * log(float(b.masse) + 1.0) / log(10.0)
+	# (le monde test : sa morsure à elle, plus forte ou plus faible que celle des siennes ; scripts/evolution.gd)
+	var d := (R.MORSURE + R.MORSURE_MASSE * log(float(b.masse) + 1.0) / log(10.0)) * float(b.get_meta("morsure", 1.0))
 	var la_noire: bool = b.role == "noire"
 	if la_noire:
 		d = R.NOIRE_MORSURE
@@ -1947,9 +2011,11 @@ func _choisir(liste: Array):
 
 # une bête s'est prise dans un filet (scripts/atelier.gd) : elle quitte le lieu ; c'est un prélèvement, sans combat
 func bete_prise(b) -> void:
-	Orvane.compter(b.id, str(b.get_meta("biome", biome)), "prelevement", 1.0, "", str(b.get_meta("parcelle", "")), "", "piege")
+	_compter(b.id, str(b.get_meta("biome", biome)), "prelevement", 1.0, "", str(b.get_meta("parcelle", "")), "", "piege")
 	prelevements[b.id] = int(prelevements.get(b.id, 0)) + 1
 	chassees += 1
+	if evolution != null:
+		evolution.morte(b, "chasse")
 	b.remove_from_group("betes")
 	b.queue_free()
 
@@ -1966,13 +2032,23 @@ func _groupe(e: Dictionary, role: String, dmin: float, dmax: float) -> void:
 	var n := 1
 	if float(e["sociable"]) > 0.55:
 		n = randi_range(2, 4 if role != "chasseur" else 3)
+	# (le monde test : à combien on la croise, d'après la vie sociale de sa lignée ; scripts/profil.gd)
+	var plan_ = e["lignee"].get("plan", {}) if typeof(e.get("lignee")) == TYPE_DICTIONARY else {}
+	var croise: int = Profil.combien(Profil.de(plan_), role)
+	if croise > 0:
+		n = croise
 	for i in n:
 		_creer(e, role, p + Vector2(randf_range(-40, 40), randf_range(-30, 30)))
 
 
 func _creer(e: Dictionary, role: String, p: Vector2):
 	var b = Bete.new()
+	if evolution != null:
+		# (le monde test : elle naît autour de ce que sa population est devenue — sa taille, sa méfiance, sa course, son cuir…)
+		e = evolution.individu(e, role)
 	b.preparer(e, role, self, biome)
+	if evolution != null:
+		evolution.inscrire(b, e)
 	b.position = p
 	b.maison = p
 	# (le monde ouvert : ce qu'on en verra, ce qu'on en chassera est compté dans son biome et sa parcelle d'Orvane)
@@ -1996,7 +2072,7 @@ func _voir() -> void:
 			b.vue = true
 			croisees += 1
 			rencontres[b.id] = int(rencontres.get(b.id, 0)) + 1
-			Orvane.compter(b.id, str(b.get_meta("biome", biome)), "rencontre", 1.0, "", str(b.get_meta("parcelle", "")))
+			_compter(b.id, str(b.get_meta("biome", biome)), "rencontre", 1.0, "", str(b.get_meta("parcelle", "")))
 			if not vues.has(b.id):
 				vues[b.id] = b.nom
 				var quoi := "un chasseur" if b.role != "proie" else "une bête"
@@ -2019,11 +2095,14 @@ func _aube() -> void:
 	ui.carte("L'aube", "Nuit %d tenue." % nuits)
 	effets.aube()
 	ui.message("Le jour revient. Nuit %d tenue." % nuits, Color(0.98, 0.86, 0.6))
-	if nuits > record:
+	if nuits > record and not monde_test:
 		record = nuits
 		_sauver()
 	monde.semer_brindilles(30)
 	noire.aube()
+	if evolution != null:
+		for t in evolution.aube():
+			ui.message(t, Color(0.78, 0.9, 0.72))
 
 
 # un conseil, une seule fois par partie
@@ -2047,7 +2126,7 @@ func _tomber() -> void:
 func _fin() -> void:
 	en_partie = false
 	sons.taire()
-	if nuits > record:
+	if nuits > record and not monde_test:
 		record = nuits
 	_sauver()
 	if essai == null:
@@ -2066,6 +2145,10 @@ func _fin() -> void:
 	if essai != null:
 		# (une partie jouée toute seule, l'essai ou la vitrine : rien de vrai, rien ne part)
 		depot = "Une partie d'essai : rien n'est envoyé."
+		Orvane.oublier()
+	elif monde_test:
+		# (des bêtes qui ne sont pas des lignées d'Orvane : ce qu'on leur a fait ne le regarde pas)
+		depot = "Le monde test du tireur : rien n'est envoyé à Orvane."
 		Orvane.oublier()
 	elif donnees.memoire_forcee != "":
 		# (des bêtes conduites par une mémoire qui n'est pas celle du monde : ce qu'elles ont fait n'apprendrait rien de vrai)
@@ -2375,7 +2458,7 @@ func _garder(vite: bool = true) -> void:
 	# (ce qu'Orvane a compté se garde aussi ; un quart d'heure après le dernier lot, il se clôt et part : scripts/lots.gd)
 	if en_partie and _mort < 0.0 and lots != null:
 		lots.au_fil()
-	if essai != null or not en_partie or _mort >= 0.0 or joueur == null or monde == null:
+	if essai != null or monde_test or not en_partie or _mort >= 0.0 or joueur == null or monde == null:
 		return
 	var d := PartieGardee.photo(self)
 	PartieGardee.ecrire_donnees(d)
@@ -2397,7 +2480,7 @@ func _notification(what: int) -> void:
 
 # une partie commencée connecté a son numéro au tableau des scores (la base vérifiera, à la fin, le temps qu'elle a duré)
 func _ouvrir_au_tableau() -> void:
-	if essai != null or session == null or not session.connecte():
+	if essai != null or monde_test or session == null or not session.connecte():
 		return
 	var id: String = await session.commencer_partie(biome, str(biome_info.get("nom", biome)))
 	if en_partie and partie_id == "" and id != "":
@@ -2406,7 +2489,7 @@ func _ouvrir_au_tableau() -> void:
 
 
 func _inscrire_au_tableau() -> void:
-	if essai != null or session == null:
+	if essai != null or monde_test or session == null:
 		return
 	if partie_id == "":
 		if session.connecte():

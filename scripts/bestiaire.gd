@@ -146,7 +146,9 @@ static func tons(plan: Dictionary) -> Dictionary:
 		"dos": dos,
 		"ventre": ventre,
 		"loin": robe.darkened(0.34).lerp(P.NUIT_BLEUE, 0.18),
-		"accent": _accorder(dos.lerp(P.SANG, 0.35), 0.5, 0.3, 0.55),
+		# (une couleur vive que le plan donne lui-même — « accent » — teinte les crêtes, les éventails, les collerettes ; sinon
+		# c'est le rouge sourd de toutes les bêtes)
+		"accent": _accorder(_rvb(c.get("accent"), Color.BLACK), 0.62, 0.36, 0.66) if c.has("accent") else _accorder(dos.lerp(P.SANG, 0.35), 0.5, 0.3, 0.55),
 		"oeil": oeil,
 		"encre": P.ENCRE,
 		"os": Color("e6dcc2"),

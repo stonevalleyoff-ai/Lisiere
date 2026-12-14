@@ -20,6 +20,7 @@ const P := preload("res://scripts/palette.gd")
 const I := preload("res://scripts/interface_icones.gd")
 const Donnees := preload("res://scripts/donnees.gd")
 const Bestiaire := preload("res://scripts/bestiaire.gd")
+const Profil := preload("res://scripts/profil.gd")
 const PORTEE := 380.0            # jusqu'où l'on observe une bête
 const OBSERVEE := 6.0            # secondes d'affût pour l'avoir observée
 const CONNUE := 18.0             # et pour la connaître
@@ -250,8 +251,15 @@ static func page(jeu_, id: String) -> Dictionary:
 			L.append("Elle ne dort jamais vraiment.")
 		_:
 			L.append("Elle vit le jour.")
-	L.append("On la croise à plusieurs." if float(e["sociable"]) > 0.55 else "On la croise seule.")
+	# (le monde test : sa lignée a son comportement — sa vie sociale, sa quête, son refuge ; scripts/profil.gd)
+	var pc: Dictionary = Profil.de(plan)
+	var dit_profil: Array = Profil.dire(pc, chasseur, masse)
+	if Profil.DIT_SOCIAL.has(str(pc.get("social", ""))):
+		L.append(Profil.DIT_SOCIAL[str(pc["social"])])
+	else:
+		L.append("On la croise à plusieurs." if float(e["sociable"]) > 0.55 else "On la croise seule.")
 	L.append("Elle pèse environ %s." % (("%d kg" % int(round(masse))) if masse >= 1.0 else ("%d g" % int(round(masse * 100.0) * 10.0))))
+	L.append_array(dit_profil[0])
 	if niv == 1:
 		out["reste"] = "Observe-la encore : tu sauras comment l'approcher, et ce qu'elle vaut."
 		return out
@@ -270,6 +278,7 @@ static func page(jeu_, id: String) -> Dictionary:
 		else:
 			L.append("Elle te sent de loin. Reste immobile : c'est elle qui revient.")
 		L.append("Elle court plus vite que toi." if vitesse * 1.1 > R.VITESSE else "À la course, tu la rattrapes.")
+		L.append_array(dit_profil[1])
 	else:
 		L.append("Sa morsure prend %d de santé." % int(round(R.MORSURE + R.MORSURE_MASSE * log(masse + 1.0) / log(10.0))))
 		if rodeur:

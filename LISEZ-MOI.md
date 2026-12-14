@@ -156,6 +156,147 @@ Tant que le monde publié n'a pas de mémoire, on l'essaie à la main : `-- --me
 
 **Les lots vont dans le monde d'Orvane** (`monde: "orvane"`, `scripts/regles.gd`), comme ceux de Stone Valley : ils partent dans le Supabase d'Orvane avec la **clé du jeu** (`CLE_JEU`, publique, `orv_…` : Lisière y est inscrit sous le nom « lisiere »), et le cycle de la nuit les lit. **Ils partent pendant la partie**, pas seulement à la fin (`scripts/lots.gd`) : ce qui est compté se garde sur l'appareil à chaque sauvegarde (toutes les vingt secondes, à la pause, quand le jeu passe derrière une autre application : `Orvane.garder()`) ; un lot se clôt au plus tous les quarts d'heure de jeu (Orvane en accepte 48 par joueur et par jour), et tout de suite au retour au titre et à la fin de la partie ; au lancement, ce qui restait d'une partie d'avant se clôt aussi. Chaque lot clos part aussitôt, avec ceux qui attendaient ; refusé ou sans réseau, il reste sur l'appareil et repart au moment suivant. La pause dit ce que le monde a reçu de la partie. Le joueur, pour Orvane, est une empreinte : celle de son compte StoneValley s'il est connecté (le même joueur sur tous ses appareils), sinon celle de l'appareil ; Orvane n'en garde qu'un pseudonyme. Ce qui part : les bêtes croisées (`rencontre`), chassées (`prelevement`, de près ou au piège), apprivoisées (`capture`), rendues aux siens ou enfuies en rompant leur longe (`liberation`), et ce que retient la mémoire (plus haut). L'essai et la vitrine n'envoient rien : l'essai joue les envois contre un faux Supabase d'Orvane (`outils/faux-compte.js`, `orvane_deposer`). `MONDE_DES_LOTS = "essai"` les mettrait dans le bac à sable (gardés quatorze jours, lus par aucun monde). La clé d'administration ne va jamais dans le jeu.
 
+## Le monde test du tireur
+
+Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les créatures du tireur (dépôt Fourretout, `tireur/`), qui tire des plans de corps, les passe au filtre de la physique et leur donne une robe. Il tient dans un seul fichier, `donnees/tireur.json` (208 Ko) : trois mondes du tireur (graines 95, 22 et 59), à quatre époques de leur histoire. Aujourd'hui, 34 créatures, dont le jeu joue les 28 qui vont à pied ou en rampant et pèsent 200 g au moins (8 chassent). Le décor est emprunté à la lande gardée (ses axes, son temps, son herbier).
+
+**L'ouvrir** : `?tireur` au bout de l'adresse du jeu dans un navigateur, ou `-- --tireur` hors navigateur : l'écran-titre propose alors « Le monde test du tireur » à côté du monde d'Orvane, puis une ligne par époque d'avant. Sans cela, il ne se propose pas. Une partie qui s'y joue **ne se garde pas, n'entre ni au record ni au tableau des scores, et n'envoie rien à Orvane** (`scripts/principal.gd`, `monde_test` ; `scripts/lots.gd`) : un message le dit au réveil et à la fin.
+
+**Ses époques.** Les créatures ne sont plus tirées une par une : elles sortent de **l'histoire** que le tireur déroule pour chaque monde (`tireur/selection.js`, `histoire`). Après une grande extinction, deux petits survivants ; puis 60 pas de descendance triée, où des lignées changent de corps, se séparent, se supplantent et s'éteignent (selon le monde, aucune, une ou deux crises tuent les gros). Un pas vaut un million d'années, par convention. `outils/tireur.js` garde quatre moments de cette histoire (`--epoques 54,36,18,0`, en millions d'années avant aujourd'hui) :
+
+| époque | créatures | que le jeu joue | chasseurs |
+| --- | --- | --- | --- |
+| il y a 54 millions d'années | 18 | 14 | 3 |
+| il y a 36 millions d'années | 24 | 18 | 4 |
+| il y a 18 millions d'années | 29 | 24 | 6 |
+| aujourd'hui | 34 | 28 | 8 |
+
+- **Une lignée garde son nom et son identifiant** d'une époque à l'autre (`tireur-<graine>-l<lignée>`) : seul son corps change. Des 14 lignées qui vont de la première époque à aujourd'hui, toutes ont au moins un réglage changé ; 7 ont changé de masse de plus d'un quart, 3 d'organes, 1 de forme (de six pattes à deux). Dans une même lignée, le corps bouge peu (l'écart médian sur `long` et `haut` est de 0,10) : les grands changements arrivent quand une branche part. La bête de 2,3 t d'aujourd'hui descend, par trois branches, d'une bête de 2 kg d'il y a 54 millions d'années.
+- **Les 20 lignées nées depuis la première époque descendent toutes d'une bête de cette époque.** `plan.corps.tireur` le garde : `lignee`, `parent`, `naissance` (le pas), `ancetres` (de la survivante à la lignée mère), `pas` et `il_y_a`. Le carnet le dit sous chaque bête croisée (« descend de Rapire », « une survivante de l'extinction »).
+- **Une époque ne s'ajoute que si elle se joue** (une proie et un chasseur qui sort la nuit) : au tout début de l'histoire (il y a 57 millions d'années et avant), aucun chasseur n'est encore né.
+- **Le jeu** : l'époque choisie à l'écran-titre va dans `donnees.epoque_test` (`scripts/donnees.gd` : `epoques_test`, `instantane_test`, `lieux_test`) ; le lieu reste le même (`tireur`), avec les bêtes de ce moment-là.
+- **Ce que l'histoire change** par rapport au tirage direct d'avant : tout descend de deux survivants par monde, les plans de corps sont donc moins variés (5 parmi les bêtes jouées d'aujourd'hui, contre 10 ; 2 sortes de peau, contre 4), et 12 des 28 bêtes jouées ont six pattes.
+
+**Chaque créature est traduite en plan de corps de Lisière** (`outils/tireur.js`) : elle arrive comme une lignée d'Orvane, avec une forme du jeu (`quadrupede`, `bipede`, `oiseau`, `serpent`), ses réglages (`long`, `haut`, `cou`, `tete`, `museau`, `oreilles`, `queue`), ses organes, son motif et ses couleurs. Ce sont donc les formes du jeu qui la dessinent (`scripts/bestiaire_*.gd`), à la même encre et aux mêmes proportions que les bêtes d'Orvane, et `scripts/bete.gd` la fait marcher comme elles.
+
+- **La forme** vient du plan de corps du tireur : deux paires de pattes ou plus, ou des nageoires, un quadrupède (trois paires de pattes se dessinent : `paires: 3`) ; une paire, un bipède, ou un oiseau s'il a un bec et des ailes de plumes ; aucune, un serpent (ailé s'il vole).
+- **Les proportions** : le squelette du tireur est celui d'un vrai animal (petite tête, long cou, longues pattes fines), le trait de Lisière est forcé (grosse tête, corps ramassé, pattes fortes). On ne garde donc du tireur que **le rang** de chaque mesure parmi ses créatures (les lignées de 100 mondes, à cinq moments de leur histoire : `--reference`), et on lui donne le réglage de même rang chez les lignées d'Orvane de la même forme (`donnees/biomes/`). La créature aux plus longues pattes du tireur a les pattes des plus hautes bêtes d'Orvane. Un tronc très court ne reçoit pas des pattes ou un cou qu'aucune lignée d'Orvane de cette longueur ne porte. Le banc vérifie qu'aucun réglage ne sort de ce que portent les bêtes d'Orvane.
+- **La robe** : les couleurs du tireur (flanc, dos, ventre, iris), son dessin ramené aux motifs du jeu (rayures, taches, bandes, masque, uni), ses ornements traduits en organes du jeu (cornes, bois, corne nasale, défenses, collerette, huppe, crête, voile, plaques, piquants, cuirasse, éventail, panache, massue, ailes, nageoires). `plan.corps.tireur` garde ce que le tireur a tiré, pour mémoire : sa graine, son plan, les os de chaque membre, ses mesures et leur rang, le texte de sa robe.
+
+**Ce que les formes du jeu ont appris pour lui**, quatre réglages qu'aucune lignée d'Orvane ne porte, et sans lesquels rien ne change (les planches des neuf lieux gardés sont identiques au pixel près, avant et après) :
+
+- `corps.paires: 3` : une troisième paire de pattes sur un quadrupède (`scripts/bestiaire_quadrupede.gd`) ;
+- `corps.tegument` (`poils`, `plumes`, `ecailles`, `peau`) : ce qui couvre le corps, quelle que soit la tête (quadrupède, bipède, serpent) ;
+- l'organe `bec` (`droit`, `crochu`) : un bec sur une tête de quadrupède ou de bipède ;
+- `corps.couleurs.accent` : la couleur vive du tireur, quand il en a tiré une, sur les crêtes, les éventails et les collerettes (`scripts/bestiaire.gd`, `tons`).
+
+```
+node outils/tireur.js [--graines 95,22,59] [--epoques 54,36,18,0] [--decor lande] [--reference 100] [--fourretout ../Fourretout]   # refaire donnees/tireur.json (il faut le dépôt Fourretout à côté ; une dizaine de secondes)
+outils/godot.sh --path . -- --tireur                         # jouer : l'écran-titre propose le monde test, époque par époque
+outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu tireur [--epoque 36] --tout --sortie /tmp/tireur   # toutes ses créatures en une image
+outils/godot.sh --path . -- --betes --lieu tireur [--epoque 36] --figees --image /tmp/tireur   # celles que le jeu joue, dans le vrai jeu
+outils/film.sh /tmp/film -- --vitrine --lieu tireur [--epoque 36] --heure jour                 # une scène jouée toute seule, filmée
+```
+
+**Ce que le jeu en fait, et ce qu'il ne fait pas :**
+
+- les proportions sont celles du jeu, pas celles du squelette du tireur : seul l'ordre entre créatures est gardé ;
+- les couleurs sont ramenées aux pigments du carnet (`scripts/bestiaire.gd`, `tons`) : une robe vive du tireur sort plus sourde, et ses treize dessins de robe se réduisent aux quatre motifs du jeu ;
+- les bras ne se voient pas sur un quadrupède (un « centaure » a seulement le poitrail haut), un bipède à quatre bras en montre deux, et quatre paires de pattes se dessinent comme trois ;
+- le museau n'est pas tiré par le tireur : sa longueur est tirée de la bête, dans celles d'Orvane ; seules les bêtes à poils ont des oreilles ;
+- celles qui ne font que nager ou voler, et celles de moins de 200 g, ne sont pas jouées (la règle du jeu, `scripts/donnees.gd`) ;
+- la conduite de chaque lignée vient d'un profil tiré par le réseau de comportement de Stan (plus bas) ; le tempérament est posé par `outils/tireur.js`, pas mesuré ; il n'y a pas de mémoire ;
+- **l'histoire est calculée d'avance**, et on en joue un moment : ce que le joueur fait aux bêtes ne pèse pas sur elle. Pendant une partie, seules la méfiance et la taille des populations bougent (l'essai décrit plus bas), et rien n'en est gardé d'une partie à l'autre ;
+- dans l'histoire, le tri se fait par une note (six facteurs posés dans `tireur/selection.js`), pas par ce que les bêtes vivent dans le jeu ;
+- le décor (la lande, son climat, ses plantes) est le même à toutes les époques ; seule la robe d'une bête suit le climat de son époque ;
+- les trois mondes sont joués ensemble, dans un seul lieu : chacun a son histoire, ses crises et ses survivants.
+
+### La conduite des lignées (le profil de Stan)
+
+Chaque créature du monde test porte un **profil de conduite**, dans `plan.comportement`. `outils/tireur.js` le demande au réseau de comportement de Stan (dépôt Fourretout, `trois-corps/reseau-comportement.js`, entraîné sur de vrais mammifères et oiseaux : `reseau-comportement/LISEZ-MOI.md`), d'après sa niche et son corps : sa masse, son régime, son milieu, le climat, ce qu'elle sait faire (voler, grimper, nager). Le profil est **tiré**, pas la moyenne : deux lignées de même taille n'ont pas la même conduite, et une lignée garde ses tirages d'une époque à l'autre (61 lignées sur 64 gardent leur refuge et leur quête). `scripts/profil.gd` le joue ; une bête d'Orvane, sans profil, se conduit comme avant.
+
+| ce que dit le profil | ce qu'on en voit dans le jeu |
+| --- | --- |
+| **le refuge** : où elle va quand on l'inquiète | **la course** : elle file, comme avant · **le terrier** : elle court à son trou (là où elle est née ; il se dessine au sol), disparaît dessous, hors d'atteinte, et ressort quand tout est calme · **l'arbre** : elle grimpe au plus proche, hors de portée de la main (un galet l'en déloge) · **le couvert** : elle se tapit derrière un buisson à sa taille, ou derrière un arbre ; trop près, on la débusque · **l'eau** : elle y va s'il y en a, sinon au couvert · **immobile** : elle se fige, couchée, et ne part qu'au dernier moment · **la défense** : elle fait front · **l'envol** : elle s'enlève, hors de portée, et se pose plus loin · **le groupe** : elle alerte les siennes, et elles fuient serrées |
+| **la quête** : comment elle se nourrit | celle qui cueille va aux buissons et lève le nez ; celle qui fouille flaire et gratte le sol. Un chasseur de jour **à l'affût** reste près de chez lui et charge de près, plus volontiers ; **à l'approche**, comme avant ; **à la poursuite**, de plus loin et plus longtemps. Celui qui fouille ou mange les restes n'attaque que de tout près |
+| **acculée** : rattrapée en pleine fuite, ou frappée | celle qui **attaque** (1 kg ou plus) charge ; celle qui **menace** se retourne, gronde, puis repart ; celle qui **fuit** court |
+| **la vie sociale** | combien on en croise ensemble : seule, à deux, en famille (2 à 4), en harde ou en colonie (3 à 6), en meute (3 à 5) ; celles qui vivent en groupe restent près des leurs |
+| **le territoire** | celle qui tient un domaine, ou un terrier, y revient après sa fuite ; les autres restent où elles se sont arrêtées |
+| **les heures** | de jour ou de nuit : qui on croise à quelle heure |
+| **la distance de fuite** (en mètres) | de combien loin une proie s'alarme (`plan.perception`) |
+
+- **Le carnet le dit** : la page d'une bête observée dit comment on la croise, puis, quand on la connaît mieux, où elle se réfugie, comment elle se nourrit et ce qu'elle fait rattrapée (`scripts/pistage.gd`).
+- **Le corps borne le tirage** (`outils/tireur.js`) : il faut grimper, ou peser 8 kg au plus, pour l'arbre ; fouir, ou peser 60 kg au plus, pour le terrier. Sinon, la bête reçoit le refuge suivant de son tirage (2 cas sur les quatre époques), et `refuge_tire` garde ce que le réseau avait tiré.
+- **Aujourd'hui, chez les 28 créatures que le jeu joue** : 12 à la course, 7 au couvert, 6 à l'envol, 2 au terrier, 1 à l'eau ; 10 broutent, 8 fouillent, 5 cueillent, 2 chassent à l'approche, 1 à l'affût, 2 mangent les restes ; acculées, 11 attaquent, 7 menacent, 10 fuient ; 14 solitaires, 8 en harde, 3 en couple, 2 en famille, 1 en colonie.
+- **Le voir** : `outils/film.sh <dossier> -- --vitrine --lieu tireur --heure jour --refuges` pose une bête par refuge autour de la veilleuse ; le lieu une fois éveillé, toutes s'alarment.
+
+**Les limites :**
+
+- le profil est celui d'une **lignée** : toutes ses bêtes ont le même, et aucune n'a de cerveau à elle ;
+- l'hibernation, la migration et les réserves sont dans le profil, mais le jeu ne les joue pas ;
+- les chasseurs de nuit gardent la conduite du jeu (leur affût autour du feu) : seuls les chasseurs de jour suivent leur quête ;
+- en vol, les ailes restent repliées : la bête monte, ramène ses pattes, et son ombre reste au sol, sans battement d'ailes ;
+- un buisson plus bas qu'une bruyère ne cache rien, et une très grande bête n'a pas de buisson à sa taille : sans couvert à portée (320 pixels), elle file ;
+- les distances et les seuils (la portée d'un abri, la distance où on débusque, les portées des chasseurs, les effectifs croisés) sont posés à la main ;
+- 11 des 28 créatures chargent quand on les rattrape ou les frappe : l'équilibre du jeu n'a pas été réglé là-dessus, et personne n'y a joué une partie entière ;
+- le réseau lui-même retrouve bien le refuge, la quête et la distance de fuite des animaux réels, mal leurs heures et leur hibernation (voir son compte rendu).
+
+### L'évolution en direct (un essai)
+
+Dans le monde test, et là seulement, huit traits de chaque population glissent d'une aube à l'autre, sous ce que la partie leur fait. C'est `scripts/evolution.gd`.
+
+| le trait | ce qu'il change dans le jeu | d'une bête à l'autre (écart-type) |
+| --- | --- | --- |
+| **la méfiance** | de quelle distance elle fuit, quand elle lâche prise | 0,7 en logit (de 0,06 à 0,62 autour de 0,25) |
+| **la taille** | sa longueur, donc sa masse, sa viande, son dessin ; ce qu'il faut pour porter un licol (3 kg), des sacoches (8 kg), une selle (25 kg) | 6 % en longueur |
+| **la vitesse** | sa course ; sellée, l'allure de celle qui la monte | 7 % |
+| **le flair** | d'où elle sent venir | 8 % |
+| **le cuir** (la défense) | ses points de vie. Il pèse : 10 % de points de vie en plus, 4 % de vitesse en moins | 10 % |
+| **la morsure** (l'attaque) | ce que prend sa morsure | 10 % |
+| **la peur du feu** | la distance où un chasseur se tient de la torche ; une monture qui ne le craint pas se laisse monter torche en main | 0,2 sur une échelle de −1 à 1 |
+| **le calme** (la monture) | apprivoisée : le temps qu'elle tient dans le noir avant de rompre sa longe, et de combien près un chasseur doit venir pour qu'elle se cabre | 25 % |
+
+- **Chaque bête qui naît** tire ses huit traits autour de la moyenne de sa population, et les porte : dans un troupeau, aucune ne court, ne sent, n'encaisse ni ne mord comme l'autre.
+- **Sa main trie.** Celles que la veilleuse tue ou prend au piège, celles que la foudre ou la Noire emportent : à l'aube, on compare les survivantes à toutes celles qu'elle a vues dans la journée. La population en garde la moitié (l'héritabilité), et la génération suivante naît autour de la nouvelle moyenne. C'est l'équation de l'éleveur : réponse = héritabilité × écart de sélection.
+- **Son troupeau trie aussi.** Une bête apprivoisée, encore à elle à l'aube, compte quatre fois parmi les survivantes : nourrie, gardée du noir, elle laisse plus de petits. Celle qui garde les calmes et laisse filer les nerveuses fait, de nuit en nuit, une population plus calme. Quand elle passe un licol, un message dit ce que la bête a de plus marqué (« plus calme et plus rapide que les siennes »).
+- **Le temps trie la taille**, par une règle posée : une nuit glaciale emporte surtout les petites, un jour de canicule surtout les grosses (jusqu'à 35 % d'une population à la pire nuit).
+- **Les bêtes se chassent entre elles, loin d'elle**, par une règle posée elle aussi : chaque nuit, les chasseurs du lieu prennent un quart des proies, à forces égales — surtout celles qui courent moins vite qu'eux, les sentent venir de moins loin, encaissent mal leur morsure ; et la faim emporte un quart des chasseurs — surtout ceux qui courent moins vite que les proies, les sentent de moins loin, mordent trop faiblement pour leur cuir. C'est une course : ce que gagne un camp presse l'autre. Toutes les populations du lieu la courent, même celles qu'elle n'a pas croisées.
+- **Ce qu'elle fait pèse sur cette course** : les chasseurs qu'elle tue ne chassent plus (si elle les tue tous, aucune proie n'est prise cette nuit-là), et les proies qu'elle prend manquent aux chasseurs (la faim en emporte jusqu'à deux fois plus).
+- **Tout écart coûte** : une population que rien ne pousse reperd 6 % de son écart par nuit. Ce qui ne sert plus se perd.
+- **Ce qu'on en voit** : les bêtes elles-mêmes ; deux lignes au plus à l'aube (« Luzanas : celles que tu as prises étaient plus grosses que les autres. Celles qui naissent seront plus petites. », « Les chasseurs du lieu mordent plus fort : +4 % depuis le premier soir. La faim prend les faibles de mâchoire. ») ; et une ligne sous chaque bête dans le carnet de fin de partie (« 4 % plus petite · court 4 % plus vite »).
+
+**Ce que l'essai force :** une nuit y vaut trois générations (`GENERATIONS`). Au rythme du réel, on ne verrait rien en une partie.
+
+**Ce qui trie vraiment.** Mesuré avec de vraies bêtes du jeu et une chasseuse scriptée, sur 8 nuits et 3 graines (`-- --essai --seulement mesure-evolution 8 <chasseuse> <graine>`). L'écart est celui des bêtes tuées à toutes celles de la journée, en écarts-types ; à ces effectifs, un écart de moins de 0,15 est dans le bruit.
+
+| la chasseuse | tuées / vues | ce que les tuées avaient de plus que les autres | à la nuit 8, course des proies / des chasseurs |
+| --- | --- | --- | --- |
+| ne chasse pas (`aucun`) | 0 / 288 | — | +3,8 % / +6,6 % |
+| va à la plus proche et la poursuit (`proche`) | 223 / 1 424 | rien (le plus grand écart : +0,11) | +3,4 % / +7,8 % |
+| ne court pas plus de 4 s après une bête qui fuit (`courte:4`) | 229 / 1 361 | rien (lentes −0,11, coriaces +0,11) | +4,6 % / +8,2 % |
+| prend la plus grosse de sa lignée (`trophee`) | 139 / 1 563 | **la taille, +0,51** | +3,4 % / +7,4 % |
+| la nuit, ne bouge pas et frappe les chasseurs qui viennent (`defense`) | 984 / 1 125 | rien (0,03 au plus) | **+0,4 %** / +2,6 % |
+| de même, une torche à la main (`torche`) | 0 / 144 | — | +3,7 % / +6,9 % |
+| de même, auprès d'un feu de camp (`feu`) | 0 / 144 | — | +3,7 % / +6,9 % |
+
+- **Par sa main, seule la chasse au trophée trie nettement** : la taille. Poursuivre ne trie ni la vitesse ni la méfiance : la veilleuse court à 165 pixels par seconde, la plupart des proies à 100 ou 115. Fuir plus vite ou de plus loin ne sauve pas une bête.
+- **La course des dents se voit** : sans elle, en 8 nuits, les proies courent 3,8 % plus vite, sentent de 4,7 % plus loin et encaissent 5,9 % de plus ; les chasseurs courent 6,6 % plus vite et mordent 4,8 % plus fort. En 14 nuits, les chasseurs courent 10 % plus vite et mordent 7 % plus fort : le monde test se durcit.
+- **Tuer les chasseurs l'arrête presque** : quand elle en tue 9 sur 10, les proies ne gagnent plus que 0,4 % en 8 nuits.
+- **Le feu ne trie rien** : la torche comme le feu de camp tiennent tous les chasseurs à distance (aucun à portée de lance en 24 nuits), et sans feu ils meurent presque tous, craintifs ou non. La peur du feu ne bouge donc que par le troupeau, ou au hasard.
+- **Le calme ne bouge que par le troupeau.** L'essai vérifie la règle (garder les trois plus calmes de trente rend la population plus calme) ; elle n'est pas mesurée en jeu, et les bêtes apprivoisées ne font pas de petits dans le jeu.
+
+**Les limites :**
+
+- le nombre de générations par nuit, l'héritabilité (0,5), les écarts-types, le coût, le poids du troupeau, la règle du temps et celle des dents (les parts prises, ce que pèsent la course, le flair et le cuir) sont posés à la main ;
+- la chasse des bêtes entre elles est une règle, pas une scène : aucun chasseur ne poursuit une proie à l'écran, et chaque bête y pèse sa chance de passer la nuit, sans tirage ;
+- on suit les traits par leur moyenne : la variété dans une population ne change pas, et il n'y a ni gènes ni mutations ;
+- les chasseurs courent plus vite et mordent plus fort de nuit en nuit ; rien ne les borne que le coût et un plafond (+42 % de vitesse, +57 % de morsure) ;
+- au premier soir, les bêtes du monde test ont une méfiance de 0,25 : elles fuient d'un peu plus loin qu'avant cet essai (16 % en moyenne) ;
+- le réseau de physiologie des trois corps n'est pas dans Lisière : une population qui rapetisse ne reçoit pas le métabolisme ni la longévité de sa nouvelle taille ;
+- rien n'en est gardé d'une partie à l'autre, et rien n'en part vers Orvane.
+
+`outils/secours.js`, qui refait la copie gardée du monde d'Orvane, laisse `donnees/tireur.json` en place.
+
 ## Le compte
 
 Le même que pour Stone Valley : le bouton « Se connecter », sous « Entrer dans la nuit », ouvre une page du carnet (`scripts/interface_porte.gd`) pour se connecter, créer un compte ou demander un nouveau mot de passe. Un compte de Stone Valley y entre tel quel.
@@ -229,6 +370,8 @@ outils/godot.sh --path . -- --vitrine --heure nuit         # la vitrine : une sc
 outils/film.sh /tmp/film -- --vitrine --heure jour         # la filmer image par image (et sa planche-contact)
 outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu foret --sortie /tmp/planche   # le bestiaire d'un lieu, en une image, sans écran
 outils/godot.sh --path . -- --betes --lieu foret            # la vitrine du bestiaire : toutes les bêtes d'un lieu, dans le vrai jeu (--heure nuit, --image, --figees)
+outils/godot.sh --path . -- --tireur                        # proposer aussi le monde test du tireur à l'écran-titre (ses créatures ne viennent pas d'Orvane : rien n'est gardé ni envoyé)
+outils/film.sh /tmp/refuges -- --vitrine --lieu tireur --heure jour --refuges   # filmer une bête par refuge du profil de conduite (terrier, arbre, couvert, figée, envol, harde)
 ```
 
 La vitrine (`scripts/vitrine.gd`) met en scène une partie à une heure choisie (`--heure jour|soir|nuit|aube`, `--duree`, `--lieu`, `--mobile` ; `--cueillette` : elle cueille fleurs et champignons ; `--fruits` : elle cueille les fruits des arbres, les épis, le lichen, les cactus ; `--planche arbres|sol|geste|secouer`, avec `--gros` : la cueillette nourricière posée en planche, de près (« secouer » : un palmier trop haut pour son bras, dont elle secoue le fût) ; `--planche flore --lieu marais` : tout l'herbier d'un biome en planche, chaque plante à sa taille, la veilleuse pour l'échelle, la planche d'Orvane à côté de chacune, son nom, sa forme, sa hauteur et ses caractères dessous — `--strate arbre,buisson,sol,eau,champignon`, `--formes cactus,agave`, `--fois 3` (trois individus), `--etat entame,cueilli,neige,feu,roussi,calcine,souche,printemps,hiver`, `--toutes` (toutes les formes que Lisière dessine), `--sans-orvane`, `--sur-le-sol`) : le feu, des bêtes de chaque sorte, la veilleuse qui attend, marche, coupe, chasse, cueille, prend une torche, a peur et se fait mordre. Avec `--temps pluie|orage|crue|neige|brouillard|canicule|tourmente|cendres|sable|incendie`, elle montre le temps qu'il fait : la veilleuse va là où ça se passe (sous un arbre, dans l'eau, près de l'arbre que la foudre frappe, contre les flammes) ; `--image <chemin> --a 0.3,0.6,0.9` en garde des images. Avec `--pres fondriere|faille|fumerolle|mare|obsidienne|tourbe|bois_flotte|carcasse|dune` (et `--lieu marais|volcan|banquise|desert`), elle se tient près de la plus proche de ces choses du pays. La répartition de la flore : `--recense` (le recensement, puis on s'en va), `--graine 7` (le même lieu d'une fois à l'autre), `--recul 0.55` et `--depuis x,y` valent aussi pour un lieu fermé, `--vers roseau` la pose près d'une plante de cette forme. L'artisanat des plantes : `--page sac|etabli --artisanat` (la fibre longue, le filin, les aromates, leur baume, un grand filet, une longe de filin dans le sac), `--pose filet_filin --etat prise`, `--pose piquet --aupres piquet --compagne longe,piquet,affolee` (sa bête se débat au bout de sa longe de filin), `--botanique encens,onguent,parfum` (la fumée bleue sur le feu, le baume qui agit, l'odeur qui monte d'elle), `--pont-ici` (un pont lié de filin à côté d'un pont de fibres), `--ouvert --depuis 20420,-11060 --pont --filin` ; `--loupe 2` regarde deux fois plus près. La faim de la Noire : `--noire 5` (la dixième nuit, elle en chemin), `--noire saccage --pose tente,epouvantail,filet --duree 30` (le feu bas, le camp dans le noir : elle y va, flaire, met en pièces ; avec `--pose piquet --compagne longe,piquet`, elle prend la bête), `--noire crepuscule --heure soir` (son appel dans le jour qui baisse, elle à la lisière avant la nuit), `--pose tente,hamac,recuperateur,filet,filet_filin,epouvantail,mangeoire,carre --etat saccage` (les épaves ; `gauche` : elle tirait de l'autre côté ; `mordu` : dans sa gueule), `--pose piquet --etat rompue` (le bout de longe qu'elle a laissé), `--noire 5 --carnet --tout --bas` (ce que le carnet en garde). La fin de la Noire : `--noire collet` (la nuit, elle flaire un collet qui sent la main, renâcle, s'en détourne), `--noire prise` (le nœud serré, ses élans au bout du filin ; `--frappe` : la veilleuse frappe jusqu'à la cicatrice ; `--dedans` : elle se fait mordre ; `--torche` ; de jour aussi, pour la regarder), `--noire cicatrices 2` (de jour, à deux pas, puis elle s'en va en boitant), `--noire part` (l'aube de son départ, sa piste, puis la page ; `--page depart`, `--aupres couche`, `--carnet`), `--pose collet,collet,collet,couche --etat planche` (le collet tendu, serré, rompu, et sa couche). `outils/film.sh` la filme avec un vrai rendu, sous un écran virtuel.

@@ -4,7 +4,9 @@ extends SceneTree
 # rangées de la plus légère à la plus lourde, avec la veilleuse pour l'échelle (22 × 44). Deux images : l'une comme on la voit
 # en jouant (la caméra grossit 1,35 fois), l'autre agrandie pour regarder le trait. Et la liste, dans l'ordre, à l'écran.
 #   outils/godot.sh --headless --path . -s outils/planche_betes.gd -- [--lieu foret] [--forme hexapode] [--id tiskata,dunvi]
-#       [--sortie /tmp/planche] [--colonnes 6] [--agrandi 3]
+#       [--sortie /tmp/planche] [--colonnes 6] [--agrandi 3] [--tout]
+# --lieu tireur : le monde test du tireur (donnees/tireur.json), avec --epoque 36 pour ses bêtes d'il y a 36 millions d'années ;
+# --tout : aussi les bêtes que le jeu ne joue pas (moins de 200 g, ou qui ne font que voler ou nager).
 # Écrit <sortie>_jeu.png et <sortie>_agrandi.png.
 
 const Bestiaire := preload("res://scripts/bestiaire.gd")
@@ -28,21 +30,29 @@ func _init() -> void:
 	var sortie := _arg("--sortie", "/tmp/planche")
 	var colonnes := int(_arg("--colonnes", "6"))
 	var agrandi := float(_arg("--agrandi", "3"))
+	var tout := OS.get_cmdline_user_args().has("--tout")
 	var vus := {}
 	var betes := []
 	for lieu in lieux:
-		var chemin := "res://donnees/biomes/%s.json" % lieu
+		# (le monde test du tireur tient dans un seul fichier : donnees/tireur.json, outils/tireur.js)
+		var chemin := "res://donnees/tireur.json" if lieu == "tireur" else "res://donnees/biomes/%s.json" % lieu
 		if not FileAccess.file_exists(chemin):
 			print("pas de lieu gardé : ", lieu)
 			continue
 		var d = JSON.parse_string(FileAccess.get_file_as_string(chemin))
+		if lieu == "tireur":
+			# (--epoque 36 : ses bêtes d'il y a 36 millions d'années ; sinon, celles d'aujourd'hui)
+			var epoque := int(_arg("--epoque", "0"))
+			var avant: Array = d.get("epoques", []).filter(func(e): return epoque > 0 and int(e.get("il_y_a", 0)) == epoque)
+			d = avant[0] if not avant.is_empty() else d.get("lieu", {})
 		for t in d.get("taxons", []):
 			var p = t.get("plan", {})
 			if typeof(t.get("eteint")) != TYPE_NIL or typeof(p) != TYPE_DICTIONARY or vus.has(t.get("id")):
 				continue
-			if str(p.get("regime", "")) in ["vegetal", "synthetique"] or str(p.get("famille", "animale")) == "vegetale" or float(p.get("masse_kg", 0.0)) < 0.2:
+			if str(p.get("regime", "")) in ["vegetal", "synthetique"] or str(p.get("famille", "animale")) == "vegetale":
 				continue
-			if not p.get("locomotion", []).any(func(l): return TERRE.has(l)):
+			# (--tout : aussi celles que le jeu ne joue pas — moins de 200 g, ou qui ne vont ni à pied ni en rampant)
+			if not tout and (float(p.get("masse_kg", 0.0)) < 0.2 or not p.get("locomotion", []).any(func(l): return TERRE.has(l))):
 				continue
 			var c: Dictionary = p.get("corps", {})
 			if forme != "" and str(c.get("forme", "")) != forme:

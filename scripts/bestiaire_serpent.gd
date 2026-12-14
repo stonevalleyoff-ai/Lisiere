@@ -317,8 +317,10 @@ static func _robe(p, c: Dictionary, ligne: PackedVector2Array, nor: PackedVector
 		dr += Planche.ouvert(PackedVector2Array([ligne[i] + nor[i] * larg[i] * 0.33, ligne[i + 1] + nor[i + 1] * larg[i + 1] * 0.33, ligne[i + 2] + nor[i + 2] * larg[i + 2] * 0.33]))
 		i += 4
 	p.tracer(dr, maxf(0.6, w * 0.11), Planche.clair(T["robe"]), 0.55)
-	# les écailles : de petits arcs d'encre, en deux rangs, sur les grands seulement
-	if w >= 6.4:
+	# les écailles : de petits arcs d'encre, en deux rangs, sur les grands seulement (un plan peut dire autre chose que des
+	# écailles — « tegument » : des poils, de petits traits couchés ; des plumes, des arcs plus larges ; une peau nue, rien)
+	var teg := str(c.get("tegument", ""))
+	if w >= 6.4 and teg != "peau":
 		var pas3 := maxf(1.9, w * 0.3) / k
 		var de := ""
 		var f4 := float(fin) - 0.6
@@ -328,7 +330,12 @@ static func _robe(p, c: Dictionary, ligne: PackedVector2Array, nor: PackedVector
 			var n4 := _sur(nor, f4)
 			var t4 := Vector2(-n4.y, n4.x)
 			var q4 := _sur(ligne, f4) + n4 * lw4 * (0.29 if rang % 2 == 0 else 0.04)
-			de += "M%s Q%s %s" % [Planche.pt(q4 + n4 * lw4 * 0.12), Planche.pt(q4 + t4 * lw4 * 0.24), Planche.pt(q4 - n4 * lw4 * 0.12)]
+			if teg == "poils":
+				de += "M%s L%s" % [Planche.pt(q4 + n4 * lw4 * 0.08), Planche.pt(q4 - t4 * lw4 * 0.34 - n4 * lw4 * 0.04)]
+			elif teg == "plumes":
+				de += "M%s Q%s %s" % [Planche.pt(q4 + n4 * lw4 * 0.17), Planche.pt(q4 + t4 * lw4 * 0.36), Planche.pt(q4 - n4 * lw4 * 0.17)]
+			else:
+				de += "M%s Q%s %s" % [Planche.pt(q4 + n4 * lw4 * 0.12), Planche.pt(q4 + t4 * lw4 * 0.24), Planche.pt(q4 - n4 * lw4 * 0.12)]
 			f4 -= pas3 * 0.5
 			rang += 1
 		p.tracer(de, maxf(0.42, e * 0.32), T["encre"], 0.36)

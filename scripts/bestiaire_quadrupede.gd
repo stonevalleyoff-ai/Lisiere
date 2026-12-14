@@ -55,6 +55,10 @@ const TETES := {
 	"fouisseur": {"pts": [[-0.50, 0.0, -0.14], [-0.20, 0.0, -0.44], [0.18, 0.0, -0.38], [0.40, 0.10, -0.22], [0.45, 0.52, -0.12], [0.50, 1.0, -0.06],
 		[0.60, 1.03, -0.03], [0.50, 0.98, 0.07], [0.34, 0.62, 0.18], [0.10, 0.20, 0.33], [-0.16, 0.0, 0.42], [-0.48, 0.0, 0.24]],
 		"oeil": [0.12, -0.10, 0.11], "oreille": [-0.28, -0.36], "incl": 0.25, "tension": 1.0},
+	# (un crâne rond qui finit en pointe : une tête à bec — l'organe « bec », que le monde d'Orvane ne donne pas : outils/tireur.js)
+	"bec": {"pts": [[-0.50, 0.0, -0.12], [-0.20, 0.0, -0.47], [0.20, 0.0, -0.43], [0.42, 0.06, -0.24], [0.46, 0.50, -0.16], [0.50, 0.98, -0.07],
+		[0.60, 1.08, 0.05], [0.47, 0.95, 0.13], [0.34, 0.62, 0.20], [0.10, 0.20, 0.36], [-0.16, 0.0, 0.44], [-0.48, 0.0, 0.25]],
+		"oeil": [0.10, -0.12, 0.16], "oreille": [-0.30, -0.30], "incl": 0.16, "tension": 0.85},
 }
 # les points du profil, par leur nom
 const NUQUE := 0
@@ -73,10 +77,10 @@ const GANACHE := 11
 # les organes d'Orvane : où ils vont et sous quelle forme, quand la lignée ne le dit pas
 const PLACES := {"cornes": "tete", "defenses": "tete", "crete": "tete", "collerette": "tete", "antennes": "tete", "trompe": "tete", "ailes": "flancs",
 	"nageoires": "flancs", "carapace": "dos", "plaques": "dos", "epines": "dos", "massue": "queue", "aiguillon": "queue", "panache": "queue",
-	"pinces": "avant", "mains": "avant"}
+	"pinces": "avant", "mains": "avant", "bec": "tete"}
 const FORMES := {"cornes": "recourbees", "defenses": "recourbees", "crete": "lisse", "collerette": "lisse", "antennes": "fines", "trompe": "courte",
 	"ailes": "plumes", "nageoires": "courtes", "carapace": "bombee", "plaques": "triangles", "epines": "fines", "massue": "ronde",
-	"aiguillon": "droit", "panache": "touffe", "pinces": "fines", "mains": "agiles"}
+	"aiguillon": "droit", "panache": "touffe", "pinces": "fines", "mains": "agiles", "bec": "droit"}
 const NOMBRES := {"cornes": 2, "plaques": 5, "epines": 7}
 # la largeur du cou là où il rejoint la tête, au moins (en tailles de crâne)
 const COU_A_LA_TETE := 0.7
@@ -102,6 +106,8 @@ class Mesures:
 	var omni := false
 	var chasseur := false
 	var poilu := true
+	var tegument := ""          # « poils », « plumes », « ecailles », « peau » quand le plan le dit ; sinon sa famille en décide
+	var paires := 2             # les paires de pattes : 2, ou 3 quand le plan le dit (« paires »)
 	var prend := false
 	var famille := "brouteur"
 	var organes: Array = []
@@ -205,10 +211,14 @@ static func dessiner(p) -> void:
 	_motif(pl, m)
 	_queue(pl, m, sil)
 	_patte(pl, m, true, true)
+	if m.paires >= 3:
+		_patte(pl, m, true, true, true)
 	_patte(pl, m, false, true)
 	_sur_le_dos(pl, m, sil)
 	_corps(pl, m, sil)
 	_patte(pl, m, true, false)
+	if m.paires >= 3:
+		_patte(pl, m, true, false, true)
 	_patte(pl, m, false, false)
 	_dessus(pl, m, sil)
 	_cou_et_tete(pl, m, sil)
@@ -408,7 +418,9 @@ static func _mesurer(p: Planche, u: float, dx: float, e: float) -> Mesures:
 	if m.aquatique and m.carn and museau >= 0.6 and m.oreilles < 0.12:
 		m.ml *= 1.3
 	m.mu = m.ml / m.hs
-	if m.rampe or m.tortue:
+	if not m.og("bec").is_empty():
+		_profil(m, "bec", "bec", 0.0)
+	elif m.rampe or m.tortue:
 		_profil(m, "lezard", "lezard", 0.0)
 	elif m.aquatique and m.carn and museau >= 0.6 and m.oreilles < 0.12:
 		_profil(m, "croco", "croco", 0.0)
@@ -423,6 +435,13 @@ static func _mesurer(p: Planche, u: float, dx: float, e: float) -> Mesures:
 	else:
 		_profil(m, "rongeur", "brouteur", smoothstep(0.44, 0.6, rob))
 	m.poilu = m.famille != "lezard" and m.famille != "croco"
+	# (un plan peut dire son tégument et une troisième paire de pattes : des plumes, des écailles ou une peau nue sur n'importe
+	# quel corps, une bête à six pattes qui n'est pas un insecte — le monde test du tireur, outils/tireur.js. Une lignée
+	# d'Orvane ne dit ni l'un ni l'autre : sa famille fait son poil, et elle a quatre pattes.)
+	m.tegument = str(c.get("tegument", ""))
+	if m.tegument != "":
+		m.poilu = m.tegument == "poils"
+	m.paires = 3 if int(c.get("paires", 2)) >= 3 else 2
 	m.l_oreille = m.hs * (0.28 + 1.05 * m.oreilles * (1.2 if m.oreilles > 0.4 else 1.0))
 	if m.famille in ["lezard", "croco", "loutre"]:
 		m.l_oreille *= 0.55
@@ -1207,11 +1226,24 @@ static func _patte_pts(m: Mesures, devant: bool, loin: bool) -> Array:
 	return [pts, larg]
 
 
-static func _patte(p: Planche, m: Mesures, devant: bool, loin: bool) -> void:
-	var q := _patte_pts(m, devant, loin)
+# la patte du milieu d'une bête à six pattes : celle de devant, portée au milieu du tronc (sa hanche suit le dos, son pied
+# reste au sol)
+static func _patte_pts_milieu(m: Mesures, loin: bool) -> Array:
+	var q := _patte_pts(m, true, loin)
+	var pts: PackedVector2Array = q[0]
+	var dx := (m.xh - m.xf) * 0.5
+	var dy := (m.yhh - m.yhf) * 0.5
+	var out := PackedVector2Array()
+	for i in pts.size():
+		out.append(pts[i] + Vector2(dx, dy * (1.0 - float(i) / (pts.size() - 1))))
+	return [out, q[1]]
+
+
+static func _patte(p: Planche, m: Mesures, devant: bool, loin: bool, milieu := false) -> void:
+	var q := _patte_pts_milieu(m, loin) if milieu else _patte_pts(m, devant, loin)
 	var pied := m.pied
 	var taille := 1.25
-	if devant and not m.og("mains").is_empty():
+	if devant and not milieu and not m.og("mains").is_empty():
 		pied = "main"
 	match pied:
 		"sabot":
@@ -1285,7 +1317,9 @@ static func _corps(p: Planche, m: Mesures, sil: PackedVector2Array) -> void:
 			p.poils(echine, th * 0.15, 2.3, 3.4, 0.5)
 			p.hachures(Vector2(m.xh + m.wp * 0.6, m.yhh - th * 0.2), Vector2(m.xh + m.wp * 1.5, m.yhh + th * 0.25), 3, th * 0.2, 1.9, 0.45)
 			p.hachures(Vector2(m.xf - m.wp * 1.5, m.yhf - th * 0.1), Vector2(m.xf - m.wp * 0.9, m.yhf + th * 0.3), 3, th * 0.18, 1.4, 0.4)
-		else:
+		elif m.tegument == "plumes":
+			_plumes(p, m, haut)
+		elif m.tegument != "peau":
 			_ecailles(p, m, haut)
 	if m.fondue:
 		_forme(p, sil, 1.0, 0, m.i_qb, T["robe"], dedans)
@@ -1312,14 +1346,34 @@ static func _ecailles(p: Planche, m: Mesures, haut: PackedVector2Array) -> void:
 	p.tracer(d, maxf(0.45, p.e * 0.4), p.tons["encre"], 0.4)
 
 
+# des plumes : des rangs de petites parenthèses, qui se recouvrent vers l'arrière (rien sur une petite bête)
+static func _plumes(p: Planche, m: Mesures, haut: PackedVector2Array) -> void:
+	if p.L < 48.0:
+		return
+	var d := ""
+	var pas := maxf(m.th * 0.3, 3.0)
+	for rang in 3:
+		var x := haut[0].x + pas * (1.0 + 0.5 * (rang % 2))
+		while x < haut[haut.size() - 1].x - pas * 0.5:
+			var y := m.top + m.yy(x) + m.th * (0.2 + 0.2 * rang) + p.r.randf_range(-0.3, 0.3)
+			var h := pas * 0.3
+			d += "M%s Q%s %s" % [Planche.pt(Vector2(x, y - h)), Planche.pt(Vector2(x - pas * 0.62, y)), Planche.pt(Vector2(x, y + h))]
+			x += pas * p.r.randf_range(0.9, 1.15)
+	p.tracer(d, maxf(0.45, p.e * 0.4), p.tons["encre"], 0.42)
+
+
 # --- ce qui passe devant les pattes proches : la cuisse, l'épaule, une carapace, une aile, une nageoire ---
 
 static func _dessus(p: Planche, m: Mesures, sil: PackedVector2Array) -> void:
 	var T: Dictionary = p.tons
 	var e: float = p.e
 	p.calque("dessus")
-	for devant in [false, true]:
-		var q := _patte_pts(m, devant, false)
+	var hauts := [[false, false], [true, false]]
+	if m.paires >= 3:
+		hauts.insert(1, [true, true])
+	for hm in hauts:
+		var devant: bool = hm[0]
+		var q := _patte_pts_milieu(m, false) if hm[1] else _patte_pts(m, devant, false)
 		var pts: PackedVector2Array = q[0]
 		var w0: float = q[1][0]
 		var hanche := pts[0]
@@ -1586,12 +1640,21 @@ static func _tete(p: Planche, m: Mesures, P: PackedVector2Array) -> void:
 			# (le coussin des moustaches, clair)
 			p.aplat(Planche.ferme(Planche.ellipse(m.cp(LEVRE) + Vector2(-hs * 0.14, -hs * 0.08).rotated(m.incl), hs * 0.2, hs * 0.14, 8, m.incl), 1.0), T["ventre"], 0.7)
 	_forme(p, P, m.tension, NUQUE, GANACHE, T["robe"], dedans)
+	var bec := m.og("bec")
+	if not bec.is_empty():
+		# (de la corne sur le museau, du chanfrein au menton ; crochu, sa pointe tombe)
+		var crochu: bool = bec["forme"] == "crochu"
+		var pointe := P[BOUT] + (Vector2(-hs * 0.03, hs * 0.2).rotated(m.incl) if crochu else Vector2.ZERO)
+		var corne := PackedVector2Array([P[STOP].lerp(P[CHANFREIN], 0.4), P[CHANFREIN], P[NEZ], pointe, P[LEVRE], P[MENTON], P[MENTON].lerp(P[MACHOIRE], 0.5)])
+		p.volume(Planche.ferme(corne, 0.6 if crochu else 0.8), T["os"].lerp(T["dos"], 0.22), Callable(), {"lourd": false, "cerne": 0.9})
 
 	# la gueule : une fente longue chez un chasseur et un lézard, courte chez un brouteur
 	var levre := m.crane[LEVRE]
 	var debut := Vector2(levre.x - 0.02, levre.y - (0.03 if (m.carn or fam == "lezard" or fam == "croco") else 0.07))
 	var coin := Vector2(lerpf(m.crane[STOP].x, m.crane[MACHOIRE].x, 0.5) - 0.08, m.crane[MACHOIRE].y - 0.2)
-	if fam == "lezard" or fam == "croco":
+	if fam == "bec":
+		coin = Vector2(m.crane[STOP].x - 0.1, m.crane[MACHOIRE].y - 0.22)
+	elif fam == "lezard" or fam == "croco":
 		coin = Vector2(-0.12, m.crane[MACHOIRE].y - 0.2)
 	elif not m.carn and fam != "sanglier":
 		coin = Vector2(maxf(debut.x - 0.3 - 0.35 * m.mu, 0.3), debut.y + 0.01)
@@ -1602,7 +1665,9 @@ static func _tete(p: Planche, m: Mesures, P: PackedVector2Array) -> void:
 		p.tracer("M%s l%s" % [Planche.pt(m.tp(coin.x, coin.y)), Planche.pt(Vector2(-hs * 0.07, -hs * 0.06).rotated(m.incl))], maxf(e * 0.55, 0.55), T["encre"], 0.8)
 	# les dents : le croc d'un chasseur, les défenses d'un sanglier, la rangée d'un crocodile
 	var longs: bool = p.traits.has("crocs-allonges")
-	if fam == "croco":
+	if fam == "bec":
+		pass
+	elif fam == "croco":
 		var dents := ""
 		for i in 6:
 			var q := debut.lerp(coin, 0.06 + 0.15 * i) + Vector2(0.0, 0.03 * sin(PI * (0.06 + 0.15 * i)))

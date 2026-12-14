@@ -84,6 +84,73 @@ verif(!malDessinees.length && herbiers.every(([, H]) => Object.values(H.plantes)
 const taille = ['index.json', ...lieux.flatMap(b => [`biomes/${b}.json`, `silhouettes/${b}.json`, `herbier/${b}.json`])].reduce((s, f) => s + fs.statSync(path.join(JEU, 'donnees', f)).size, 0);
 verif(taille < 4e6, `le tout pèse ${Math.round(taille / 1024)} Ko (moins de 4 Mo)`);
 
+// le monde test (donnees/tireur.json, outils/tireur.js) : des créatures tirées par le tireur, pas des lignées d'Orvane. S'il est
+// là : chacune porte un plan de corps dans les mots de Lisière (une forme du jeu, ses réglages, ses organes, sa robe), ses
+// proportions sont celles des bêtes d'Orvane (aucun réglage hors de ce que porte une lignée de la même forme), il se joue (des
+// proies, des chasseurs de nuit) et l'export web l'emporte. Ses époques (l'histoire que le tireur a déroulée, à quelques
+// moments) : chacune se joue, et ses bêtes sont aussi complètes que celles d'aujourd'hui ; une lignée née depuis l'époque d'avant
+// y a un ancêtre
+if (fs.existsSync(path.join(JEU, 'donnees/tireur.json'))) {
+  const T = lireJ('donnees/tireur.json'), tx = T.lieu?.taxons || [], Ft = faune({ taxons: tx }, 'tireur');
+  const FORMES_JEU = ['quadrupede', 'bipede', 'oiseau', 'serpent'], REGLAGES = ['long', 'haut', 'cou', 'tete', 'queue'], med = v => [...v].sort((x, y) => x - y)[Math.floor(v.length / 2)];
+  const canon = {}, vus = new Set();
+  for (const l of lieux) for (const t of lireJ(`donnees/biomes/${l}.json`).taxons || []) {
+    const c = t.plan?.corps; if (!c?.forme || vus.has(t.id)) continue; vus.add(t.id);
+    for (const k of REGLAGES) if (Number.isFinite(c[k])) ((canon[c.forme] = canon[c.forme] || {})[k] = canon[c.forme][k] || []).push(c[k]);
+  }
+  // (les époques, la plus ancienne d'abord ; aujourd'hui, ce sont les bêtes du lieu)
+  const EP = (T.epoques || []).map(e => ({ a: e.il_y_a, nom: e.nom, tx: e.il_y_a ? e.taxons || [] : tx })), toutes = EP.filter(e => e.a).flatMap(e => e.tx).concat(tx);
+  const incompletes = toutes.filter(t => { const c = t.plan?.corps; return !FORMES_JEU.includes(c?.forme) || REGLAGES.some(k => !Number.isFinite(c[k])) || !Array.isArray(c.organes) || !c.tegument
+    || !['robe', 'sombre', 'ventre', 'oeil'].every(k => c.couleurs?.[k]?.length === 3) || !c.tireur?.plan || !Array.isArray(c.tireur?.os) || !c.tireur?.mesures; }).map(t => t.id);
+  const hors = toutes.flatMap(t => { const c = t.plan.corps, o = canon[c.forme] || {}; return REGLAGES.filter(k => o[k] && (c[k] < Math.min(...o[k]) - 1e-6 || c[k] > Math.max(...o[k]) + 1e-6)).map(k => `${t.id} ${k} ${c[k]}`); });
+  const formes = {}; for (const t of tx) formes[t.plan.corps.forme] = (formes[t.plan.corps.forme] || 0) + 1;
+  verif(tx.length >= 12 && !incompletes.length && T.index?.biomes?.[0]?.id === 'tireur' && T.lieu?.biome?.id === 'tireur' && Object.keys(T.herbier?.plantes || {}).length > 0,
+    `le monde test du tireur : ${tx.length} créatures (graines ${(T.tireur?.graines || []).join(', ')}), chacune traduite en plan de corps de Lisière (${Object.entries(formes).map(([f, k]) => `${k} ${f}`).join(', ')}), un décor (${T.tireur?.decor}) et son herbier`
+    + (incompletes.length ? ` ; incomplètes : ${incompletes.slice(0, 6).join(', ')}` : ''));
+  // (la tête, les pattes et le cou : là où le squelette du tireur s'écartait le plus du trait de Lisière)
+  const Q = tx.filter(t => t.plan.corps.forme === 'quadrupede').map(t => t.plan.corps), ecarts = ['tete', 'haut', 'cou'].map(k => [k, med(Q.map(c => c[k])), med(canon.quadrupede?.[k] || [0])]);
+  verif(!hors.length && Q.length >= 6 && ecarts.every(([, a, b]) => Math.abs(a - b) <= 0.2),
+    `ses proportions sont celles des bêtes d'Orvane : aucun réglage hors de ce que porte une lignée de la même forme ; chez ses ${Q.length} quadrupèdes, la médiane ` +
+    ecarts.map(([k, a, b]) => `${k} ${a.toFixed(2)} (Orvane ${b.toFixed(2)})`).join(', ') + (hors.length ? ` ; hors : ${hors.slice(0, 6).join(', ')}` : ''));
+  verif(Ft.proies_jour.length >= 3 && Ft.chasseurs_nuit.length >= 1 && /donnees\/\*\.json/.test(lire('export_presets.cfg')) && fs.statSync(path.join(JEU, 'donnees/tireur.json')).size < 3e5,
+    `il se joue (${Ft.proies_jour.length} proies de jour, ${Ft.chasseurs_nuit.length} chasseurs de nuit), l'export web l'emporte, il pèse ${Math.round(fs.statSync(path.join(JEU, 'donnees/tireur.json')).size / 1024)} Ko`);
+  // (ses époques)
+  const injouables = EP.filter(e => { const F = faune({ taxons: e.tx }, 'tireur'); return !F.proies_jour.length || !F.chasseurs_nuit.length; }).map(e => e.nom);
+  // (le corps d'une bête : son plan de corps, sans ce que « tireur » garde pour mémoire, qui porte la date)
+  const corps = t => JSON.stringify({ ...t.plan.corps, tireur: null, masse: t.plan.masse_kg });
+  let orphelines = 0, nees = 0, changees = 0, restees = 0;
+  for (let i = 1; i < EP.length; i++) {
+    const avant = new Map(EP[i - 1].tx.map(t => [t.id, t]));
+    for (const t of EP[i].tx) {
+      const x = t.plan.corps.tireur, hier = avant.get(t.id);
+      if (hier) { restees++; if (corps(hier) !== corps(t)) changees++; }
+      else { nees++; if (!(x.ancetres || []).some(q => avant.has(q.id))) orphelines++; }
+    }
+  }
+  const datees = EP.every(e => e.tx.every(t => t.plan.corps.tireur.il_y_a === e.a && Number.isFinite(t.plan.corps.tireur.lignee)));
+  verif(EP.length >= 3 && EP[EP.length - 1].a === 0 && EP.every((e, i) => !i || e.a < EP[i - 1].a) && !injouables.length && datees && nees >= 3 && !orphelines && changees >= 0.5 * restees,
+    `il se joue à ${EP.length} époques (${EP.map(e => `${e.nom} : ${e.tx.length} créatures`).join(' ; ')}) ; d'une époque à la suivante, ${changees} lignées sur ${restees} changent de corps, et les ${nees} qui naissent ont leur ancêtre parmi les bêtes d'avant` +
+    (injouables.length ? ` ; injouables : ${injouables.join(', ')}` : '') + (orphelines ? ` ; ${orphelines} sans ancêtre` : ''));
+  // (la conduite : le profil que le réseau de comportement de Stan tire pour chaque lignée — Fourretout, trois-corps/
+  // reseau-comportement.js ; outils/tireur.js le porte dans plan.comportement, scripts/profil.gd le joue)
+  const VOC = { heures: ['nuit', 'nuit et crépuscule', 'crépuscule', 'toute heure', 'jour et crépuscule', 'jour'], social: ['solitaire', 'couple', 'famille', 'harde', 'meute', 'colonie'],
+    refuge: ['course', 'terrier', 'arbre', 'eau', 'immobile', 'défense', 'envol', 'groupe', 'couvert'], quete: ['broute', 'cueille', 'fouille', 'affût', 'approche', 'poursuite', 'chasse en vol', 'pêche', 'charogne', 'sonde', 'nectar', 'creuse'],
+    territoire: ['aucun', 'domaine marqué', 'territoire défendu'], face: ['fuit', 'menace', 'attaque'] };
+  const HEURES = { nuit: 'nocturne', 'nuit et crépuscule': 'nocturne', 'crépuscule': 'crepusculaire', 'toute heure': 'crepusculaire', 'jour et crépuscule': 'diurne', jour: 'diurne' };
+  const sansProfil = toutes.filter(t => { const c = t.plan?.comportement; return !c || Object.entries(VOC).some(([k, v]) => !v.includes(c[k])) || !(c.fuite_m > 0) || !(Array.isArray(c.croise) && c.croise[0] >= 1 && c.croise[1] >= c.croise[0]); }).map(t => t.nom);
+  // (un profil qui tient debout : l'heure du jeu est celle du profil ; pas d'envol sans ailes ; un brouteur ne chasse pas)
+  const CHASSE = ['affût', 'approche', 'poursuite', 'chasse en vol', 'pêche'];
+  const bancales = toutes.filter(t => { const c = t.plan?.comportement || {}, p = t.plan; return HEURES[c.heures] !== p.activite || (c.refuge === 'envol' && !(p.locomotion || []).includes('vol')) || (p.regime === 'herbivore' && CHASSE.includes(c.quete)); }).map(t => t.nom);
+  let memes = 0, suivies = 0;
+  for (let i = 1; i < EP.length; i++) { const avant = new Map(EP[i - 1].tx.map(t => [t.id, t]));
+    for (const t of EP[i].tx) { const h = avant.get(t.id); if (!h) continue; suivies++; if (h.plan.comportement?.refuge === t.plan.comportement?.refuge && h.plan.comportement?.quete === t.plan.comportement?.quete) memes++; } }
+  // (celles que le jeu joue, à toute heure)
+  const Fh = faune({ taxons: tx.map(t => ({ ...t, plan: { ...t.plan, activite: 'crepusculaire' } })) }, 'tireur'), jouees = [...Fh.proies_jour, ...Fh.chasseurs], compte = k => { const m = {}; for (const t of jouees) m[t.plan.comportement?.[k]] = (m[t.plan.comportement?.[k]] || 0) + 1; return Object.entries(m).sort((x, y) => y[1] - x[1]).map(([q, v]) => `${v} ${q}`).join(', '); };
+  verif(!sansProfil.length && !bancales.length && suivies > 0 && memes >= 0.7 * suivies && new Set(jouees.map(t => t.plan.comportement.refuge)).size >= 3,
+    `chaque créature porte un profil de conduite (${toutes.length} sur ${toutes.length}), qui tient debout (l'heure du jeu est la sienne, pas d'envol sans ailes, un brouteur ne chasse pas) ; d'une époque à la suivante, ${memes} lignées sur ${suivies} gardent leur refuge et leur quête ; ` +
+    `aujourd'hui, chez les ${jouees.length} que le jeu joue : ${compte('refuge')} ; ${compte('quete')} ; ${compte('face')} ; ${compte('social')}` + (sansProfil.length ? ` ; sans profil : ${sansProfil.slice(0, 5).join(', ')}` : '') + (bancales.length ? ` ; bancales : ${bancales.slice(0, 5).join(', ')}` : ''));
+}
+
 console.log("4. L'application qu'on installe");
 const presets = lire('export_presets.cfg');
 verif(/progressive_web_app\/enabled=true/.test(presets) && /progressive_web_app\/orientation=1/.test(presets) && /progressive_web_app\/ensure_cross_origin_isolation_headers=false/.test(presets),

@@ -29,6 +29,7 @@ const Donnees := preload("res://scripts/donnees.gd")
 const P := preload("res://scripts/palette.gd")
 const Squelette := preload("res://scripts/squelette.gd")
 const Bestiaire := preload("res://scripts/bestiaire.gd")
+const Profil := preload("res://scripts/profil.gd")
 const SHADER_ENCRE := preload("res://shaders/bete_encre.gdshader")
 const CHUTE := 0.55              # elle tombe (secondes)
 const GISANT := 0.7              # elle reste couchée
@@ -68,6 +69,18 @@ var regard := 1.0
 var conduite := true            # (la vitrine du bestiaire : faux, elle la mène à la main pour la regarder marcher)
 var etat := "repos"
 var maison := Vector2.ZERO
+# le comportement de sa lignée, dans le monde test du tireur (scripts/profil.gd) ; vide : une lignée d'Orvane, rien ne change
+var profil := {}
+var terree := 0.0                # de 0 à 1 : au fond de son terrier (on ne la voit plus, on ne l'atteint plus)
+var perchee := 0.0               # de 0 à 1 : montée à l'arbre, ou en l'air (la main ne l'atteint plus ; un galet, si)
+var tapie := 0.0                 # de 0 à 1 : tapie sous un couvert, ou figée
+var _abri := ""                  # son refuge du moment : terrier, arbre, couvert, eau
+var _abri_p := Vector2.ZERO
+var _abri_h := 0.0               # la hauteur où elle se perche, où elle vole (pixels)
+var _abri_t := 0.0               # depuis combien de temps tout est calme autour de son abri
+var _terrier := Vector2.INF      # l'entrée de son terrier (là où elle est née)
+var _trou_pose := false
+var _accule := 0.0               # le temps qu'il lui faut avant de refaire volte-face
 var oeil := Vector3(150.0, 40.0, 2.0)
 var jeu
 var sprite: Sprite2D
@@ -350,6 +363,7 @@ func preparer(e: Dictionary, r: String, j, biome: String) -> void:
 	vitesse = 45.0 + 15.0 * float(plan.get("vitesse_rel", 4.0))
 	flair = 90.0 + 230.0 * float(plan.get("perception", 0.5))
 	audace = float(plan.get("temperament", 0.3))
+	profil = Profil.de(plan) if role == "proie" or role == "rodeur" else {}
 	if role == "noire":
 		# (chaque cicatrice gardée du collet ralentit sa charge : scripts/noire_collet.gd)
 		vitesse = R.NOIRE_VITESSE * (1.0 - R.NOIRE_CICATRICE_FREIN * float(int(plan.get("cicatrices", 0))))
@@ -779,6 +793,9 @@ func blesser(n: float, depuis: Vector2) -> void:
 		endormie = 0.0
 	if pv <= 0.0:
 		return
+	if terree > 0.5 and not _du_ciel:
+		# (au fond de son terrier : rien ne l'atteint ; scripts/profil.gd)
+		return
 	pv -= n
 	var recul := (position - depuis).normalized() * 10.0
 	position += recul
@@ -815,6 +832,9 @@ func blesser(n: float, depuis: Vector2) -> void:
 			# (agressive et de taille, elle se retourne sur qui la frappe, tant qu'il lui reste de la force ; sinon elle fuit)
 			if agressivite >= FRONT_SEUIL and masse >= FRONT_MASSE and pv > pv_max * lerpf(0.3, 0.6, crainte):
 				_charger_de_front()
+			elif not profil.is_empty():
+				# (le monde test : elle charge ou gagne son refuge, d'après sa lignée ; scripts/profil.gd)
+				Profil.frappee(self, depuis)
 			else:
 				_fuir(depuis, 4.0 * (1.0 + 0.6 * crainte))
 		"rodeur":
@@ -1057,6 +1077,9 @@ func _errer(delta: float) -> void:
 	if etat == "repos":
 		if _t > _duree:
 			_cible = maison + Vector2.from_angle(randf() * TAU) * randf_range(30.0, 190.0)
+			if not profil.is_empty():
+				# (près des siennes, aux buissons : d'après sa vie sociale et sa quête ; scripts/profil.gd)
+				_cible = Profil.ou_aller(self, _cible)
 			_changer("marche", randf_range(2.0, 6.0))
 			_suivre()
 	else:
@@ -1120,6 +1143,9 @@ func _proie(delta: float) -> void:
 			if position.distance_to(f.position) < f.rayon() * 0.9:
 				_fuir(f.position, 4.0)
 				break
+	# (dans le monde test, sa lignée a son comportement : son refuge, ce qu'elle fait acculée ; scripts/profil.gd)
+	if not profil.is_empty() and Profil.proie(self, delta, dj):
+		return
 	# (l'agressivité : elle ne fuit plus. Elle charge ; ou elle s'est arrêtée, tournée vers la veilleuse, et gronde)
 	if etat == "attaque":
 		_aller(j.position, vitesse * 0.85, delta)
@@ -1131,11 +1157,11 @@ func _proie(delta: float) -> void:
 	if etat == "front":
 		if absf(j.position.x - position.x) > 2.0:
 			regard = signf(j.position.x - position.x)
-		if masse >= FRONT_MASSE:
+		if masse >= FRONT_MASSE and Profil.charge_de_front(self):
 			# (de taille à charger : si la veilleuse insiste, après le présage)
 			if _t >= FRONT and dj < _portee_front():
 				_charger_de_front()
-		elif dj < 36.0:
+		elif dj < (36.0 if profil.is_empty() else 36.0 + largeur * 0.3):
 			# (trop petite : elle a tenu sa place jusqu'au bout, puis file)
 			_fuir(j.position, randf_range(3.0, 5.0))
 		# (la veilleuse a reculé : elle a tenu, et retourne à ce qu'elle faisait)
@@ -1151,7 +1177,9 @@ func _proie(delta: float) -> void:
 	if etat == "fuit":
 		_aller(_loin_de(j.position if dj < 400.0 else _fuite_de), vitesse, delta)
 		if _t > _duree:
-			maison = position
+			# (celle qui tient un domaine, qui a un terrier, y reviendra : scripts/profil.gd)
+			if not Profil.revient(self):
+				maison = position
 			_changer("repos", 1.0)
 	elif not _tentee(delta):
 		_errer(delta)
@@ -1282,6 +1310,11 @@ func _rodeur(delta: float) -> void:
 		return
 	# (habitué, il laisse passer de plus près ; traqueur ou agressif, il charge de plus loin, 130 pixels au plus)
 	var portee := clampf(70.0 - 30.0 * confiance + 60.0 * traque + 40.0 * agressivite, 40.0, 130.0) + largeur * 0.3
+	# (le monde test : à l'affût, il charge de près et sans attendre ; à la course, de plus loin ; scripts/profil.gd)
+	var ardeur := 1.0
+	if not profil.is_empty():
+		portee = (portee - largeur * 0.3) * Profil.portee(self) + largeur * 0.3
+		ardeur = Profil.ardeur(self)
 	if etat == "guet":
 		# (une charge apprise s'annonce : il s'arrête, tourné vers elle, et gronde ; si elle s'est éloignée, il renonce)
 		if absf(j.position.x - position.x) > 2.0:
@@ -1292,12 +1325,14 @@ func _rodeur(delta: float) -> void:
 			else:
 				_changer("repos", 1.0)
 		return
-	if etat != "attaque" and dj < portee and masse >= 4.0 and randf() < (audace + 0.3 * agressivite) * delta * 3.0:
+	if etat != "attaque" and dj < portee and masse >= 4.0 and randf() < (audace + 0.3 * agressivite) * delta * 3.0 * ardeur:
 		if traque > 0.0 or agressivite >= FRONT_SEUIL:
 			_changer("guet", GUET)
 			jeu.grognement(self, true)
 		else:
 			_charger()
+			if not profil.is_empty():
+				_duree *= Profil.souffle(self)
 	if etat == "attaque":
 		_aller(j.position, vitesse * 0.85, delta)
 		_mordre_si_pres(dj)
@@ -1787,7 +1822,12 @@ func _animer(delta: float) -> void:
 	if absf(fx) < 0.05:
 		fx = 0.05 if _face >= 0.0 else -0.05
 	_pivot.scale = Vector2(fx, 1.0)
-	_pivot.position = _recul
+	if _mort >= 0.0 and perchee > 0.0:
+		# (tuée dans l'arbre, en l'air : elle tombe)
+		perchee = move_toward(perchee, 0.0, delta * 2.5)
+	# (perchée, en vol : le corps est plus haut que son ombre ; scripts/profil.gd)
+	# (en vol, elle monte et descend un peu, au rythme de ses ailes)
+	_pivot.position = _recul + Vector2(0.0, -_abri_h * smoothstep(0.0, 1.0, perchee) + (sin(_t * 11.0) * 2.5 * perchee if etat == "envol" else 0.0))
 	# (hors de l'écran, elle marche toujours, mais on ne la dessine pas)
 	_a_l_ecran = role == "echo" or _mort >= 0.0 or _sur_l_ecran()
 	if not _a_l_ecran:
@@ -1838,7 +1878,7 @@ func _allure(v: float, delta: float) -> void:
 	_appui = lerpf(0.6, 0.68, _poids) * w_pas + 0.76 * _affut + 0.42 * _course + _g_appui * _bond
 	_levee = lerpf(0.26, 0.14, _poids) * w_pas + 0.15 * _affut + lerpf(0.4, 0.26, _poids) * _course + lerpf(0.42, 0.3, _poids) * _bond
 	# (posté dans le noir, il se tapit : _tapi, ci-dessous dans _corps)
-	_bas = lerpf(_bas, (0.08 if nuit else 0.0) + 0.14 * affut + (0.07 if role != "proie" else 0.03) * vite + 0.6 * couchee + 0.13 * aplatie + TAPI_BAS * _tapi, lisse)
+	_bas = lerpf(_bas, (0.08 if nuit else 0.0) + 0.14 * affut + (0.07 if role != "proie" else 0.03) * vite + 0.6 * couchee + 0.13 * aplatie + TAPI_BAS * _tapi + 0.42 * tapie, lisse)
 	if role == "echo":
 		_appui = 0.7
 		_levee = 0.2
@@ -2426,6 +2466,9 @@ func _gestes_repos(delta: float) -> void:
 	var x := randf()
 	var tourne := 0.12 * (1.0 - 0.6 * _poids)
 	if role == "proie":
+		# (le monde test : sa quête décide d'une part de ses gestes — le nez au sol, le nez levé ; scripts/profil.gd)
+		if not profil.is_empty() and Profil.geste(self, x):
+			return
 		# (craintive, elle broute moins et guette plus : on le voit avant de l'approcher)
 		if x < 0.4 - 0.25 * crainte:
 			_geste = "broute"

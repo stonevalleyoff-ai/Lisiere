@@ -86,7 +86,7 @@ func _lancer() -> void:
 	print("Lisière — l'essai")
 	jeu.donnees.hors_ligne_force = not ("--en-ligne" in OS.get_cmdline_user_args())
 	await jeu.donnees.charger_index()
-	# (--seulement cueillette | faim | collet : une partie seule, pour la mettre au point vite ; c'est l'essai entier qui fait foi)
+	# (--seulement cueillette | faim | collet | evolution : une partie seule, pour la mettre au point vite ; c'est l'essai entier qui fait foi)
 	var args_e: PackedStringArray = OS.get_cmdline_user_args()
 	if "--seulement" in args_e:
 		var quoi: String = args_e[args_e.find("--seulement") + 1] if args_e.find("--seulement") + 1 < args_e.size() else "cueillette"
@@ -102,6 +102,15 @@ func _lancer() -> void:
 			"dessin":
 				await jeu._commencer("foret")
 				_le_dessin_de_la_flore()
+			"evolution":
+				await _l_evolution_en_direct()
+			"comportement":
+				await _le_comportement_des_lignees()
+			"mesure-evolution":
+				# (une mesure, pas une vérification : -- --essai --seulement mesure-evolution [nuits] [chasseur] [graine])
+				var i_me := args_e.find("mesure-evolution")
+				await _mesurer_l_evolution(int(args_e[i_me + 1]) if i_me + 1 < args_e.size() else 8, str(args_e[i_me + 2]) if i_me + 2 < args_e.size() else "proche",
+					int(args_e[i_me + 3]) if i_me + 3 < args_e.size() else 1)
 			_:
 				await _la_cueillette_nourriciere()
 				await _les_retouches()
@@ -651,6 +660,9 @@ func _lancer() -> void:
 	jeu.ui.montrer_reprise({})
 	verif(not jeu.ui._reprise.visible and jeu.ui._entrer.principal, "effacée, l'écran-titre ne propose plus que d'entrer dans la nuit")
 	_les_pattes()
+	_le_monde_test()
+	await _l_evolution_en_direct()
+	await _le_comportement_des_lignees()
 	await _lieu_sans_bord()
 	await _la_flore()
 	await _la_repartition()
@@ -4093,6 +4105,1003 @@ func _la_memoire(F: Dictionary, f) -> void:
 	j.sante = 100.0
 
 
+# le monde test du tireur (donnees/tireur.json, outils/tireur.js) : des créatures tirées par le tireur, pas des lignées
+# d'Orvane, traduites en plans de corps de Lisière. Il se lit sans réseau, chacune de ses bêtes est dessinée par une forme du jeu,
+# il se joue à plusieurs époques de son histoire (les mêmes lignées, avec leur corps de ce moment-là), l'écran-titre ne le propose
+# que si on le demande, et une partie qui s'y joue ne compte rien pour Orvane
+func _le_monde_test() -> void:
+	print("7 bis. Le monde test du tireur")
+	var B := load("res://scripts/bestiaire.gd")
+	var D = jeu.donnees
+	var t: Dictionary = D.monde_test()
+	var taxons: Array = t.get("lieu", {}).get("taxons", [])
+	if taxons.is_empty() or not t.has("index"):
+		verif(false, "le monde test se lit sans réseau (donnees/tireur.json)")
+		return
+	var F: Dictionary = D.faune(D.instantane_test(0), D.TEST)
+	# (une bête du crépuscule est dans les deux listes : on la compte une fois)
+	var vues_p := {}
+	for e in F["proies_jour"] + F["proies_nuit"]:
+		vues_p[e["id"]] = true
+	var proies: int = vues_p.size()
+	verif(taxons.size() >= 12 and proies >= 4 and F["chasseurs_nuit"].size() >= 1 and str(D.biome(D.TEST).get("id", "")) == D.TEST
+		and not (t.get("herbier", {}).get("plantes", {}) as Dictionary).is_empty(),
+		"le monde test se lit sans réseau : %d créatures du tireur, dont %d proies et %d chasseurs de nuit que le jeu joue, et un herbier" % [
+		taxons.size(), proies, F["chasseurs_nuit"].size()])
+	# (chacune est dessinée par une forme du jeu, comme une bête d'Orvane : un corps, des yeux, des pattes qui marchent —
+	# quatre, six pour celle qui en a trois paires, deux pour un bipède, aucune pour celle qui rampe : elle ondule)
+	var formes_jeu := ["quadrupede", "bipede", "oiseau", "serpent"]
+	var vues := {}
+	var ratees := []
+	var par_forme := {}
+	var six := 0
+	var sans := 0
+	var plans := {}
+	var peaux := {}
+	# (à chaque époque : celles d'aujourd'hui sont comptées ; celles d'avant, seulement dessinées)
+	var epoques: Array = D.epoques_test()
+	var avant_aussi := 0
+	var injouables := []
+	for ep in epoques:
+		var a := int(ep["il_y_a"])
+		var Fa: Dictionary = F if a == 0 else D.faune(D.instantane_test(a), D.TEST)
+		if (Fa["proies_jour"].is_empty() and Fa["proies_nuit"].is_empty()) or Fa["chasseurs_nuit"].is_empty():
+			injouables.append(str(ep["nom"]))
+		var vues_a := {}
+		for k in ["proies_jour", "proies_nuit", "rodeurs", "chasseurs_nuit"]:
+			for e in Fa[k]:
+				var l: Dictionary = e["lignee"]
+				if vues_a.has(l["id"]):
+					continue
+				vues_a[l["id"]] = true
+				var plan: Dictionary = l["plan"]
+				var c: Dictionary = plan["corps"]
+				var forme := str(c.get("forme", ""))
+				var d: Dictionary = B.lire(l, B.largeur_de(float(plan["masse_kg"]), B.est_chasseur(plan)))
+				var porte := 0 if forme == "serpent" else (2 if forme != "quadrupede" else (6 if int(c.get("paires", 2)) >= 3 else 4))
+				if not formes_jeu.has(forme) or d.is_empty() or (d.get("yeux", []) as Array).is_empty() or (d["pattes"] as Array).size() != porte or bool(d["sans_pattes"]) != (porte == 0) \
+						or (d["pattes"] as Array).any(func(q): return (q["pts"] as PackedVector2Array).size() < 3):
+					ratees.append("%s%s (%s, %d pattes dessinées pour %d)" % [l["id"], "" if a == 0 else ", " + str(ep["nom"]), forme, (d.get("pattes", []) as Array).size(), porte])
+				if a != 0:
+					avant_aussi += 1
+					continue
+				vues[l["id"]] = true
+				par_forme[forme] = int(par_forme.get(forme, 0)) + 1
+				six += 1 if porte == 6 else 0
+				sans += 1 if porte == 0 else 0
+				plans[str(c.get("tireur", {}).get("plan", ""))] = true
+				peaux[str(c.get("tegument", ""))] = true
+	verif(ratees.is_empty() and vues.size() >= 12 and par_forme.size() >= 3 and six >= 1 and plans.size() >= 4 and peaux.size() >= 2 and not peaux.has(""),
+		"chacune de ses %d bêtes est dessinée par une forme du jeu, comme une bête d'Orvane (%s) : %d à six pattes, %d sans patte, qui ondulent ; %d plans de corps du tireur, %d sortes de peau%s" % [
+		vues.size(), ", ".join(PackedStringArray(par_forme.keys().map(func(f): return "%d %s" % [par_forme[f], f]))), six, sans, plans.size(), peaux.size(),
+		"" if ratees.is_empty() else " — ratées : " + ", ".join(PackedStringArray(ratees))])
+	# (ses époques : l'histoire que le tireur a déroulée, à quelques moments. Chacune se joue, et ses bêtes sont dessinées ;
+	# d'une époque à l'autre, une lignée garde son identifiant et change de corps ; une lignée née depuis a son ancêtre parmi
+	# les bêtes de l'époque d'avant)
+	var ancienne: Dictionary = epoques[0] if not epoques.is_empty() else {}
+	var avant_par_id := {}
+	for x in ancienne.get("taxons", []):
+		avant_par_id[str(x["id"])] = x
+	# (le corps d'une bête : son plan de corps, sans ce que « tireur » garde pour mémoire, qui porte la date)
+	var corps_de := func(x: Dictionary) -> String:
+		var c: Dictionary = x["plan"]["corps"].duplicate()
+		c.erase("tireur")
+		return JSON.stringify(c)
+	var changees := 0
+	var restees := 0
+	var descendent := 0
+	var nees := 0
+	for x in taxons:
+		var id := str(x["id"])
+		if avant_par_id.has(id):
+			restees += 1
+			changees += 1 if corps_de.call(x) != corps_de.call(avant_par_id[id]) else 0
+		else:
+			nees += 1
+			descendent += 1 if (x["plan"]["corps"].get("tireur", {}).get("ancetres", []) as Array).any(func(q): return avant_par_id.has(str(q.get("id", "")))) else 0
+	var etait_epoque: int = D.epoque_test
+	D.epoque_test = int(ancienne.get("il_y_a", 0))
+	var jouee: Array = D.instantane_test().get("taxons", [])
+	D.epoque_test = etait_epoque
+	verif(epoques.size() >= 3 and int(epoques[-1]["il_y_a"]) == 0 and int(ancienne.get("il_y_a", 0)) > 0 and injouables.is_empty() and avant_aussi >= 12
+		and jouee.size() == (ancienne.get("taxons", []) as Array).size() and jouee.size() != taxons.size()
+		and restees >= 3 and changees >= 3 and nees >= 3 and descendent == nees,
+		"il se joue à %d époques, de « %s » à aujourd'hui%s : %d bêtes d'avant dessinées ; des %d lignées qui ont traversé, %d ont changé de corps ; les %d nées depuis descendent toutes d'une bête de la première époque (%d)" % [
+		epoques.size(), str(ancienne.get("nom", "?")), "" if injouables.is_empty() else " (injouables : %s)" % ", ".join(PackedStringArray(injouables)), avant_aussi, restees, changees, nees, descendent])
+	# (le carnet de fin de partie le dit : l'époque, sous le nom du lieu ; sous chaque bête croisée, de qui elle descend.
+	# On le remplit comme après une partie dans la première époque, puis on remet la partie comme elle était)
+	var garde := {"vues": jeu.vues, "rencontres": jeu.rencontres, "prelevements": jeu.prelevements, "faune": jeu.faune, "biome": jeu.biome,
+		"biome_info": jeu.biome_info, "monde_test": jeu.monde_test}
+	var Fp: Dictionary = D.faune(D.instantane_test(int(ancienne.get("il_y_a", 0))), D.TEST)
+	jeu.faune = Fp
+	jeu.biome = D.TEST
+	jeu.biome_info = D.biome(D.TEST)
+	jeu.monde_test = true
+	jeu.vues = {}
+	jeu.rencontres = {}
+	jeu.prelevements = {}
+	for e in Fp["proies_jour"] + Fp["chasseurs_nuit"]:
+		jeu.vues[e["id"]] = e["nom"]
+		jeu.rencontres[e["id"]] = 1
+	D.epoque_test = int(ancienne.get("il_y_a", 0))
+	jeu.ui._fin.remplir("Essai", "", "", jeu)
+	var lieu_dit: String = jeu.ui._fin._lieu.text
+	var dits: Array = (jeu.ui._fin._planches._betes as Array).map(func(q): return str(q.get("dit", "")))
+	D.epoque_test = etait_epoque
+	for k in garde:
+		jeu.set(k, garde[k])
+	var une_nee: Dictionary = taxons.filter(func(x): return not avant_par_id.has(str(x["id"])))[0] if nees > 0 else {}
+	var mere := str((une_nee.get("plan", {}).get("corps", {}).get("tireur", {}).get("ancetres", [{}]) as Array)[-1].get("nom", "?")).split(" ")[0]
+	verif(lieu_dit.contains(D.dire_epoque(int(ancienne.get("il_y_a", 0)))) and not lieu_dit.contains("lieu vrai") and not dits.is_empty()
+		and dits.all(func(q): return q == "une survivante de l'extinction" or q.begins_with("descend de "))
+		and D.dire_ascendance(une_nee) == "descend de " + mere and D.dire_ascendance({"plan": {"corps": {"forme": "quadrupede"}}}) == "",
+		"le carnet de fin de partie dit l'époque (« %s ») et, sous chaque bête croisée, de qui elle descend (%d bêtes ; « %s » pour %s)" % [
+		lieu_dit, dits.size(), D.dire_ascendance(une_nee), str(une_nee.get("nom", "?")).split(" ")[0]])
+	# (l'écran-titre : seulement si on l'a demandé — ?tireur, -- --tireur ; alors, une ligne par époque)
+	var sans_lui: Array = jeu._lieux_du_titre()
+	jeu.test_propose = true
+	var avec_lui: Array = jeu._lieux_du_titre()
+	jeu.test_propose = false
+	var lignes: Array = avec_lui.filter(func(x): return D.epoque_de(str(x["id"])) >= 0)
+	var quand := {}
+	for x in lignes:
+		quand[D.epoque_de(str(x["id"]))] = true
+	verif(not sans_lui.any(func(x): return D.epoque_de(str(x["id"])) >= 0) and avec_lui.any(func(x): return str(x["id"]) == D.TEST) and avec_lui.size() == sans_lui.size() + epoques.size()
+		and lignes.size() == epoques.size() and quand.size() == epoques.size() and epoques.all(func(e): return quand.has(int(e["il_y_a"])))
+		and D.epoque_de(D.TEST) == 0 and D.epoque_de(D.id_epoque(36)) == 36 and D.epoque_de("foret") == -1 and D.epoque_de("ouvert:monde") == -1,
+		"l'écran-titre ne le propose pas ; demandé (?tireur au bout de l'adresse, -- --tireur), il s'ajoute au monde d'Orvane, une ligne par époque (%d)" % lignes.size())
+	# (rien n'en part : ce qu'on y fait à une bête n'est pas compté, et aucun lot ne se clôt)
+	var avant: int = Orvane.en_cours()
+	var etait: bool = jeu.monde_test
+	jeu.monde_test = true
+	jeu._compter(str(taxons[0]["id"]), D.TEST, "rencontre")
+	jeu._compter(str(taxons[0]["id"]), D.TEST, "prelevement", 1.0, "", "", "", "melee")
+	var compte_test: int = Orvane.en_cours() - avant
+	var permis_test: bool = jeu.lots.permis()
+	jeu.monde_test = etait
+	verif(compte_test == 0 and not permis_test, "une partie dans le monde test ne compte rien pour Orvane (%d événement) et ne clôt aucun lot" % compte_test)
+
+
+# l'évolution en direct, dans le monde test (scripts/evolution.gd) : à part, dans une partie à elle. On y fait naître des
+# troupeaux, on en tue une part choisie, on en garde, on passe l'aube, et on regarde ce qui naît ensuite
+func _l_evolution_en_direct() -> void:
+	print("7 ter. L'évolution en direct, dans le monde test")
+	var D = jeu.donnees
+	var etait_epoque: int = D.epoque_test
+	D.epoque_test = 0
+	await jeu._commencer(D.TEST)
+	var E = jeu.evolution
+	var EL = jeu.elevage
+	verif(jeu.en_partie and jeu.monde_test and E != null and E.is_inside_tree() and E.lignees.size() >= 20 and E.nuit == 0 and E.TRAITS.size() == 8,
+		"une partie dans le monde test suit ses populations (%d lignées, %d traits chacune), au premier soir" % [E.lignees.size() if E != null else 0, E.TRAITS.size() if E != null else 0])
+	if E == null:
+		D.epoque_test = etait_epoque
+		return
+	E._r.seed = 20261213
+	# (la chasse des bêtes entre elles, coupée d'abord : ce que fait sa main, une chose à la fois ; elle a ses vérifications plus bas)
+	E.entre_elles = false
+	var jo = jeu.joueur
+	var forme_de := func(x: Dictionary) -> String: return str(x["lignee"].get("plan", {}).get("corps", {}).get("forme", ""))
+	# (une proie de jour assez grosse pour que sa taille se voie ; une autre qu'on ne touchera pas ; une qu'on peut seller ; un chasseur)
+	var proies: Array = jeu.faune["proies_jour"].filter(func(x): return float(x["masse"]) >= 3.0 and float(x["masse"]) <= 400.0)
+	if proies.size() < 2:
+		proies = jeu.faune["proies_jour"]
+	var e: Dictionary = proies[0]
+	var autre: Dictionary = proies[1] if proies.size() > 1 else jeu.faune["chasseurs_nuit"][0]
+	var selles: Array = jeu.faune["proies_jour"].filter(func(x): return forme_de.call(x) == "quadrupede" and float(x["masse"]) >= 40.0 and str(x["id"]) != str(e["id"]) and str(x["id"]) != str(autre["id"]))
+	var chasseur_: Dictionary = jeu.faune["chasseurs_nuit"][0]
+	var id := str(e["id"])
+	var sd := func(k: String) -> float: return float(E.trait_de(k)["sd"])
+	var vider := func() -> void:
+		for b in jeu.get_tree().get_nodes_in_group("betes"):
+			b.remove_from_group("betes")
+			b.queue_free()
+		EL.betes.clear()
+		for k in E.lignees:
+			E.lignees[k]["cohorte"] = []
+	var troupeau := func(de: Dictionary, role_: String, n_: int) -> Array:
+		var l := []
+		for i in n_:
+			l.append(jeu._creer(de, role_, jo.position + Vector2(260.0 + 14.0 * float(i), 180.0)))
+		return l
+	var moy := func(l: Array, f: Callable) -> float:
+		var s_ := 0.0
+		for b in l:
+			s_ += float(f.call(b))
+		return s_ / maxf(1.0, float(l.size()))
+	var z_de := func(b, k: String) -> float: return float(b.get_meta("evo")["z"][k])
+	var fuite := func(b) -> float: return b._distance_fuite(true)
+	var masse := func(b) -> float: return b.masse
+	var course := func(b) -> float: return b.vitesse
+	var tuer := func(l: Array, n_: int) -> void:
+		for i in n_:
+			l[i].blesser(99999.0, jo.position)
+	vider.call()
+	# 1. un troupeau : chacune a sa taille, son audace, sa course, son flair, son cuir, sa morsure, sa peur du feu, son calme
+	var t0 := Time.get_ticks_msec()
+	var a: Array = troupeau.call(e, "proie", 40)
+	var ms := Time.get_ticks_msec() - t0
+	var plan_e: Dictionary = e["lignee"]["plan"]
+	var v_lignee: float = 45.0 + 15.0 * float(plan_e.get("vitesse_rel", 4.0))
+	var f_lignee: float = 90.0 + 230.0 * float(plan_e.get("perception", 0.5))
+	var largeurs := {}
+	var masses: Array = a.map(func(b): return float(b.masse))
+	var craintes: Array = a.map(func(b): return float(b.crainte))
+	var courses: Array = a.map(func(b): return float(b.vitesse))
+	var feux: Array = a.map(func(b): return float(b.peur_feu))
+	var kit := true
+	var corps := true
+	for b in a:
+		largeurs[int(round(b.largeur * 4.0))] = true
+		# (sa méfiance à elle : celle de sa population, moins le pas du kit fois son audace — Orvane.individu)
+		var attendue := 1.0 / (1.0 + exp(-(log(E.MEFIANCE_0 / (1.0 - E.MEFIANCE_0)) - float(sd.call("mefiance")) * float(b.ecart))))
+		kit = kit and absf(float(b.crainte) - attendue) < 0.0005 and b.has_meta("evo") and absf(float(b.ecart) + float(z_de.call(b, "mefiance"))) < 0.0001
+		# (sa course : celle de sa lignée, fois ce qu'elle a d'elle, moins ce que pèse son cuir ; son flair ; ses points de vie,
+		# ceux de sa masse fois son cuir ; sa peur du feu ; ce que lisent sa morsure et l'élevage)
+		var cuir_: float = float(sd.call("cuir")) * float(z_de.call(b, "cuir"))
+		corps = corps and absf(float(b.vitesse) / v_lignee - exp(float(sd.call("vitesse")) * float(z_de.call(b, "vitesse")) - E.CUIR_PESE * cuir_)) < 0.001 \
+			and absf(float(b.flair) / f_lignee - exp(float(sd.call("flair")) * float(z_de.call(b, "flair")))) < 0.001 \
+			and absf(float(b.pv_max) / (8.0 + 22.0 * log(float(b.masse) + 1.0) / log(10.0)) - exp(cuir_)) < 0.001 and float(b.pv) == float(b.pv_max) \
+			and absf(float(b.peur_feu) - float(sd.call("feu")) * float(z_de.call(b, "feu")) * (0.5 if float(z_de.call(b, "feu")) < 0.0 else 1.0)) < 0.001 \
+			and absf(float(b.get_meta("morsure", 0.0)) - exp(float(sd.call("morsure")) * float(z_de.call(b, "morsure")))) < 0.001 \
+			and absf(float(b.get_meta("noir", 0.0)) - exp(float(sd.call("calme")) * float(z_de.call(b, "calme")))) < 0.001 and b.has_meta("effroi") and b.has_meta("allure")
+	var m0: float = float(e["masse"])
+	verif(kit and masses.min() < m0 * 0.85 and masses.max() > m0 * 1.15 and craintes.min() < 0.15 and craintes.max() > 0.4 and largeurs.size() >= 3 and largeurs.size() <= 9
+		and E.lignees[id]["cohorte"].size() == 40,
+		"un troupeau de %s (40) : chacune a sa taille (de %.1f à %.1f kg, %d tailles de dessin) et sa méfiance (de %.2f à %.2f), autour de celles de sa population ; dessiné en %d ms" % [
+		str(E.lignees[id]["nom"]), masses.min(), masses.max(), largeurs.size(), craintes.min(), craintes.max(), ms])
+	verif(corps and courses.min() < v_lignee * 0.9 and courses.max() > v_lignee * 1.1 and feux.min() < -0.1 and feux.max() > 0.2,
+		"et sa course (de %d à %d pixels par seconde, %d pour la lignée), son flair, son cuir (qui pèse : %d %% de vitesse pour 10 %% de points de vie), sa morsure, sa peur du feu (de %+.2f à %+.2f), son calme" % [
+		roundi(courses.min()), roundi(courses.max()), roundi(v_lignee), roundi(E.CUIR_PESE * 10.0), feux.min(), feux.max()])
+	var fuite0: float = moy.call(a, fuite)
+	var masse0: float = moy.call(a, masse)
+	var course0: float = moy.call(a, course)
+	# 2. elle tue les dix qui se laissent le mieux approcher : celles qui naissent ensuite fuient de plus loin
+	a.sort_custom(func(x, y): return float(x.crainte) < float(y.crainte))
+	var chassees0: int = jeu.chassees
+	tuer.call(a, 10)
+	jeu._aube()
+	var apres: Dictionary = E.etat(id)
+	var gardees: int = E.lignees[id]["cohorte"].size()
+	vider.call()
+	var b2: Array = troupeau.call(e, "proie", 40)
+	var fuite1: float = moy.call(b2, fuite)
+	verif(jeu.chassees == chassees0 + 10 and E.nuit == 1 and float(apres["mefiance"]) > E.MEFIANCE_0 + 0.03 and float(apres["fuite"]) > 1.02 and fuite1 > fuite0 * 1.02
+		and gardees == 30 and E.dire(id).begins_with("fuit de "),
+		"elle tue les dix plus hardies : à l'aube, la méfiance de leur population passe de %.2f à %.2f, et le troupeau qui naît fuit de %d %% plus loin (%d → %d pixels) ; les 30 autres sont encore là (« %s »)" % [
+		E.MEFIANCE_0, float(apres["mefiance"]), roundi((fuite1 / fuite0 - 1.0) * 100.0), roundi(fuite0), roundi(fuite1), E.dire(id)])
+	# 3. elle tue les dix plus grosses : celles qui naissent ensuite sont plus petites, encaissent moins, donnent moins
+	b2.sort_custom(func(x, y): return float(x.masse) > float(y.masse))
+	tuer.call(b2, 10)
+	var dits: Array = E.aube()
+	var apres2: Dictionary = E.etat(id)
+	vider.call()
+	var b3: Array = troupeau.call(e, "proie", 40)
+	var masse1: float = moy.call(b3, masse)
+	verif(float(apres2["taille"]) < -0.01 and masse1 < masse0 * 0.97 and dits.size() >= 1 and str(dits[0]).contains("plus grosses que les autres") and str(dits[0]).contains("seront plus petites"),
+		"elle tue les dix plus grosses : la population rapetisse de %.1f %% en longueur, le troupeau qui naît pèse %.1f kg au lieu de %.1f (« %s »)" % [
+		(1.0 - float(apres2["longueur"])) * 100.0, masse1, masse0, str(dits[0]) if dits.size() > 0 else "?"])
+	# 4. elle tue les dix plus lentes : celles qui naissent ensuite courent plus vite
+	b3.sort_custom(func(x, y): return float(x.vitesse) < float(y.vitesse))
+	tuer.call(b3, 10)
+	var dits_v: Array = E.aube()
+	vider.call()
+	var b4: Array = troupeau.call(e, "proie", 40)
+	var course1: float = moy.call(b4, course)
+	# (les plus lentes sont aussi les plus coriaces : le cuir pèse. L'aube dit celui des deux traits qui a le plus bougé)
+	var dit_lentes := func(x) -> bool:
+		return (str(x).contains("plus lentes que les autres") and str(x).contains("seront plus rapides")) or (str(x).contains("plus coriaces que les autres") and str(x).contains("seront plus fragiles"))
+	verif(float(E.lignees[id]["moy"]["vitesse"]) > 0.015 and course1 > course0 * 1.015 and dits_v.any(dit_lentes),
+		"elle tue les dix plus lentes : le troupeau qui naît court à %d pixels par seconde au lieu de %d (« %s »)" % [roundi(course1), roundi(course0), str(dits_v[0]) if dits_v.size() > 0 else "?"])
+	# 5. une journée sans mort : rien ne la pousse, elle reperd un peu de son écart ; une population intacte ne bouge pas
+	var avant3: Dictionary = (E.lignees[id]["moy"] as Dictionary).duplicate()
+	var dits3: Array = E.aube()
+	var l_autre: Dictionary = E.lignees[str(autre["id"])]
+	var rendu: float = pow(1.0 - E.COUT, E.GENERATIONS)
+	var revient := true
+	var intacte := true
+	for t in E.TRAITS:
+		revient = revient and absf(float(E.lignees[id]["moy"][t["id"]]) - float(avant3[t["id"]]) * rendu) < 0.000001
+		intacte = intacte and float(l_autre["moy"][t["id"]]) == 0.0
+	verif(dits3.is_empty() and revient and intacte and rendu < 0.95 and rendu > 0.9 and E.dire(str(autre["id"])) == "",
+		"une journée sans mort : rien ne la pousse, elle reperd %.0f %% de son écart (tout écart coûte) ; une population qu'elle n'a pas touchée (%s) est restée ce qu'elle était" % [
+		(1.0 - rendu) * 100.0, str(l_autre["nom"])])
+	# 6. le temps trie aussi : une nuit glaciale emporte surtout les petites, un jour brûlant les grosses
+	vider.call()
+	troupeau.call(e, "proie", 40)
+	var t_avant: float = float(E.lignees[id]["moy"]["taille"])
+	E.noter_air(0.05)
+	var dits_froid: Array = E.aube()
+	var t_froid: float = float(E.lignees[id]["moy"]["taille"])
+	var morts_froid: int = int((E.lignees[id]["suite"] as Array)[-1]["temps"])
+	vider.call()
+	troupeau.call(e, "proie", 40)
+	E.noter_air(0.95)
+	var dits_chaud: Array = E.aube()
+	var t_chaud: float = float(E.lignees[id]["moy"]["taille"])
+	verif(t_froid > t_avant + 0.004 and t_chaud < t_froid - 0.004 and morts_froid >= 4 and morts_froid <= 28
+		and dits_froid.any(func(x): return str(x).contains("la nuit froide")) and dits_chaud.any(func(x): return str(x).contains("la chaleur")),
+		"une nuit glaciale en emporte %d sur 40, surtout des petites (la taille remonte de %.1f %%) ; un jour brûlant, surtout des grosses (elle redescend de %.1f %%)" % [
+		morts_froid, (exp(t_froid - t_avant) - 1.0) * 100.0, (1.0 - exp(t_chaud - t_froid)) * 100.0])
+	# 7. les chasseurs : elle tue les dix qui craignent le moins le feu — ceux qui naissent se tiennent plus loin de la torche ;
+	# et chacun mord à sa façon
+	vider.call()
+	var idc := str(chasseur_["id"])
+	var c1: Array = troupeau.call(chasseur_, "chasseur", 30)
+	var torche := func(b) -> float: return b._tenue_torche()
+	var torche0: float = moy.call(c1, torche)
+	c1.sort_custom(func(x, y): return float(z_de.call(x, "morsure")) > float(z_de.call(y, "morsure")))
+	var mord := []
+	for b in [c1[0], c1[-1]]:
+		jo.sante = 100.0
+		jeu.mordre(b)
+		mord.append([100.0 - float(jo.sante), (jeu.R.MORSURE + jeu.R.MORSURE_MASSE * log(float(b.masse) + 1.0) / log(10.0)) * float(b.get_meta("morsure"))])
+	jo.sante = 100.0
+	c1.sort_custom(func(x, y): return float(x.peur_feu) < float(y.peur_feu))
+	tuer.call(c1, 10)
+	var feu_avant: float = float(E.lignees[idc]["moy"]["feu"])
+	var dits_f: Array = E.aube()
+	vider.call()
+	var c2: Array = troupeau.call(chasseur_, "chasseur", 30)
+	var torche1: float = moy.call(c2, torche)
+	verif(float(E.lignees[idc]["moy"]["feu"]) > feu_avant * rendu + 0.03 and torche1 > torche0 + 1.0 and dits_f.any(func(x): return str(x).contains("à l'aise près du feu") and str(x).contains("craintives du feu")),
+		"elle tue les dix chasseurs les plus à l'aise près du feu : ceux qui naissent se tiennent à %d pixels de la torche au lieu de %d (« %s »)" % [
+		roundi(torche1), roundi(torche0), str(dits_f[0]) if dits_f.size() > 0 else "?"])
+	verif(absf(float(mord[0][0]) - float(mord[0][1])) < 0.01 and absf(float(mord[1][0]) - float(mord[1][1])) < 0.01 and float(mord[0][0]) > float(mord[1][0]) * 1.15,
+		"chacun mord à sa façon : le plus fort de mâchoire prend %.1f points de santé, le plus faible %.1f" % [float(mord[0][0]), float(mord[1][0])])
+	# 8. l'élevage : elle passe le licol aux trois plus calmes d'un troupeau, et les garde ; à l'aube, elles comptent plus que
+	# les autres, et celles qui naissent sont plus calmes. Une bête calme tient plus longtemps dans le noir, une rapide porte vite
+	vider.call()
+	if selles.is_empty():
+		verif(false, "le monde test a une proie à quatre pattes qu'on peut seller")
+	else:
+		var es: Dictionary = selles[0]
+		var ids := str(es["id"])
+		var s1: Array = troupeau.call(es, "proie", 30)
+		s1.sort_custom(func(x, y): return float(z_de.call(x, "calme")) > float(z_de.call(y, "calme")))
+		var licols: int = jeu.atelier.possede("licol")
+		jeu.atelier.objets["licol"] = 3
+		var prises := 0
+		for i in 3:
+			prises += 1 if EL.apprivoiser(s1[i]) else 0
+		var calme_d_elle: String = E.portrait(s1[0])
+		var noir_calme: float = float(s1[0].get_meta("noir"))
+		var noir_nerveuse: float = float(s1[-1].get_meta("noir"))
+		# (en selle sur la plus rapide, puis sur la plus lente : l'allure suit)
+		var par_course: Array = s1.slice(0, 3)
+		par_course.sort_custom(func(x, y): return float(x.get_meta("allure")) > float(y.get_meta("allure")))
+		EL.monture = par_course[0]
+		var allure_vite: float = EL.allure()
+		EL.monture = par_course[-1]
+		var allure_lente: float = EL.allure()
+		EL.monture = null
+		var calme_avant: float = float(E.lignees[ids]["moy"]["calme"])
+		var dits_e: Array = E.aube()
+		var gardees_e: int = int((E.lignees[ids]["suite"] as Array)[-1]["gardees"])
+		verif(prises == 3 and gardees_e == 3 and float(E.lignees[ids]["moy"]["calme"]) > calme_avant * rendu + 0.03 and calme_d_elle.contains("plus calme") and calme_d_elle.ends_with("que les siennes")
+			and dits_e.any(func(x): return str(x).contains("celles que tu gardes sont plus calmes")),
+			"elle passe le licol aux trois plus calmes d'un troupeau de %s (« %s ») et les garde : à l'aube, elles comptent %d fois, et la population se fait plus calme (« %s »)" % [
+			str(E.lignees[ids]["nom"]), calme_d_elle, int(E.TROUPEAU), str(dits_e[0]) if dits_e.size() > 0 else "?"])
+		verif(noir_calme > noir_nerveuse * 1.5 and allure_vite > allure_lente and absf(allure_vite - EL.ALLURE * float(par_course[0].get_meta("allure"))) < 0.001 and EL.allure() == 1.0,
+			"la plus calme tient %.0f secondes dans le noir avant de rompre sa longe, la plus nerveuse %.0f ; en selle, la plus rapide des trois va %.2f fois plus vite qu'à pied, la plus lente %.2f fois" % [
+			EL.NOIR * noir_calme, EL.NOIR * noir_nerveuse, allure_vite, allure_lente])
+		jeu.atelier.objets["licol"] = licols
+	# 9. ce qui n'évolue pas : un écho ; et le carnet de fin de partie le dit, sous la bête
+	var echo_: Dictionary = E.individu(e, "echo")
+	# (une population qui n'a pas bougé : celle qu'elle n'a pas touchée — le temps l'a triée comme les autres, on l'en remet)
+	for t in E.TRAITS:
+		E.lignees[str(autre["id"])]["moy"][t["id"]] = 0.0
+	var vues_g: Dictionary = jeu.vues
+	var renc_g: Dictionary = jeu.rencontres
+	jeu.vues = {id: e["nom"], str(autre["id"]): autre["nom"]}
+	jeu.rencontres = {id: 3, str(autre["id"]): 1}
+	jeu.ui._fin.remplir("Essai", "", "", jeu)
+	var dits_c: Array = (jeu.ui._fin._planches._betes as Array).map(func(q): return str(q.get("dit", "")))
+	jeu.vues = vues_g
+	jeu.rencontres = renc_g
+	verif(not echo_.has("evo") and dits_c.size() == 2 and dits_c[0] == E.dire(id) and dits_c[0] != ""
+		and (dits_c[1] == "une survivante de l'extinction" or dits_c[1].begins_with("descend de ")),
+		"le carnet de fin de partie dit ce que la population est devenue (« %s ») ; pour celle qui n'a pas bougé, de qui elle descend (« %s »)" % [dits_c[0], dits_c[1] if dits_c.size() > 1 else "?"])
+	# 10. loin d'elle, les bêtes se chassent entre elles. Les chasseurs du lieu prennent une part des proies, surtout les lentes
+	# et celles qui les sentent venir de moins loin ; la faim, une part des chasseurs, surtout les lents et les faibles de mâchoire
+	vider.call()
+	E.entre_elles = true
+	var foule := func(de: Dictionary, role_: String, n_: int) -> void:
+		for i in n_:
+			E.individu(de, role_)
+	var gagne := func(de: String, k: String, avant_: Dictionary) -> float: return float(E.lignees[de]["moy"][k]) - float(avant_[k]) * rendu
+	var av_p: Dictionary = (E.lignees[id]["moy"] as Dictionary).duplicate()
+	foule.call(e, "proie", 1000)
+	E.aube()
+	var q_p: Dictionary = (E.lignees[id]["suite"] as Array)[-1]
+	var av_c: Dictionary = (E.lignees[idc]["moy"] as Dictionary).duplicate()
+	foule.call(chasseur_, "chasseur", 1000)
+	E.aube()
+	var q_c: Dictionary = (E.lignees[idc]["suite"] as Array)[-1]
+	verif(int(q_p["dents"]) > 120 and int(q_p["dents"]) < 450 and int(q_p["faim"]) == 0 and float(gagne.call(id, "vitesse", av_p)) > 0.003 and float(gagne.call(id, "flair", av_p)) > 0.002,
+		"loin d'elle, les chasseurs du lieu prennent %d proies sur %d, surtout les lentes et les courtes de nez : celles qui naissent courent %.1f %% plus vite et sentent de %.1f %% plus loin" % [
+		int(q_p["dents"]), 1000, float(gagne.call(id, "vitesse", av_p)) * 100.0, float(gagne.call(id, "flair", av_p)) * 100.0])
+	# (av_c : d'avant la nuit des proies, où cette population n'a que perdu un peu de son écart ; d'où rendu²)
+	var gagne_c := func(k: String) -> float: return float(E.lignees[idc]["moy"][k]) - float(av_c[k]) * rendu
+	verif(int(q_c["faim"]) > 120 and int(q_c["faim"]) < 450 and int(q_c["dents"]) == 0 and float(gagne_c.call("vitesse")) > 0.003 and float(gagne_c.call("morsure")) > 0.003,
+		"et la faim emporte %d chasseurs sur %d, surtout les lents et les faibles de mâchoire : ceux qui naissent courent %.1f %% plus vite et mordent %.1f %% plus fort" % [
+		int(q_c["faim"]), 1000, float(gagne_c.call("vitesse")) * 100.0, float(gagne_c.call("morsure")) * 100.0])
+	# ce qu'elle y peut : les chasseurs qu'elle a tués ne chassent plus — cette nuit-là, aucune proie n'est prise ; et les
+	# proies qu'elle a prises manquent aux chasseurs — la faim en emporte davantage
+	foule.call(e, "proie", 1000)
+	foule.call(chasseur_, "chasseur", 40)
+	for x in E.lignees[idc]["cohorte"]:
+		x["morte"] = "chasse"
+	E.aube()
+	var q_sans: Dictionary = (E.lignees[id]["suite"] as Array)[-1]
+	foule.call(chasseur_, "chasseur", 1000)
+	foule.call(e, "proie", 400)
+	for x in E.lignees[id]["cohorte"]:
+		x["morte"] = "chasse"
+	E.aube()
+	var q_faim: Dictionary = (E.lignees[idc]["suite"] as Array)[-1]
+	verif(int(q_sans["dents"]) == 0 and int(q_faim["faim"]) > int(q_c["faim"]) * 1.25,
+		"elle tue tous les chasseurs qu'elle voit : cette nuit-là, aucune proie n'est prise loin d'elle (%d, contre %d) ; elle prend toutes les proies qu'elle voit : la faim emporte %d chasseurs au lieu de %d" % [
+		int(q_sans["dents"]), int(q_p["dents"]), int(q_faim["faim"]), int(q_c["faim"])])
+	# et sans elle, de nuit en nuit, c'est une course : les deux camps gagnent, et l'aube le dit quand un camp a gagné un pas
+	var dits_camps := []
+	for i in 14:
+		dits_camps.append_array(E.aube())
+	var cp_: Dictionary = E.camp("proie")
+	var cc_: Dictionary = E.camp("chasseur")
+	verif(float(cp_["course"]) > 0.02 and float(cp_["flair"]) > 0.02 and float(cc_["course"]) + float(cc_["morsure"]) > 0.03
+		and dits_camps.any(func(x): return str(x).begins_with("Les proies du lieu ") and str(x).contains("depuis le premier soir")),
+		"quatorze nuits sans elle : les proies du lieu courent %.0f %% plus vite et sentent de %.0f %% plus loin, les chasseurs courent %.0f %% plus vite et mordent %.0f %% plus fort (« %s »)" % [
+		(exp(float(cp_["course"])) - 1.0) * 100.0, (exp(float(cp_["flair"])) - 1.0) * 100.0, (exp(float(cc_["course"])) - 1.0) * 100.0, (exp(float(cc_["morsure"])) - 1.0) * 100.0,
+		str(dits_camps[0]) if dits_camps.size() > 0 else "?"])
+	vider.call()
+	D.epoque_test = etait_epoque
+
+
+# le comportement des lignées, dans le monde test (scripts/profil.gd, outils/tireur.js) : à part, dans une partie à elle. On
+# vérifie d'abord ce que porte le fichier, puis chaque conduite, sur des bêtes à qui l'on donne le profil qu'on veut essayer
+func _le_comportement_des_lignees() -> void:
+	print("7 quater. Le comportement des lignées, dans le monde test")
+	var Profil := load("res://scripts/profil.gd")
+	var D = jeu.donnees
+	var etait_epoque: int = D.epoque_test
+	# 1. ce que porte le fichier : un profil par lignée, à chaque époque, dans les mots du réseau
+	var mots := {"heures": ["nuit", "nuit et crépuscule", "crépuscule", "toute heure", "jour et crépuscule", "jour"],
+		"social": ["solitaire", "couple", "famille", "harde", "meute", "colonie"],
+		"refuge": ["course", "terrier", "arbre", "eau", "immobile", "défense", "envol", "groupe", "couvert"],
+		"quete": ["broute", "cueille", "fouille", "affût", "approche", "poursuite", "chasse en vol", "pêche", "charogne", "sonde", "nectar", "creuse"],
+		"territoire": ["aucun", "domaine marqué", "territoire défendu"], "face": ["fuit", "menace", "attaque"]}
+	var activite := {"nuit": "nocturne", "nuit et crépuscule": "nocturne", "crépuscule": "crepusculaire", "toute heure": "crepusculaire",
+		"jour et crépuscule": "diurne", "jour": "diurne"}
+	var profils := 0
+	var faux := 0
+	var refuges := {}
+	var quetes := {}
+	for ep in D.epoques_test():
+		for t in ep["taxons"]:
+			var pl: Dictionary = t.get("plan", {})
+			var pc: Dictionary = Profil.de(pl)
+			profils += 1
+			var bon := not pc.is_empty()
+			for k in mots:
+				bon = bon and mots[k].has(str(pc.get(k, "")))
+			var loc: Array = pl.get("locomotion", [])
+			var croise: Array = pc.get("croise", [0, 0])
+			bon = bon and str(pl.get("activite", "")) == str(activite.get(str(pc.get("heures", "")), "?")) and float(pc.get("fuite_m", 0.0)) > 0.0 \
+				and (str(pc.get("refuge", "")) != "envol" or loc.has("vol")) and int(pc.get("groupe", 0)) >= 1 and croise.size() == 2 \
+				and int(croise[0]) <= int(pc.get("groupe", 0)) and int(pc.get("groupe", 0)) <= int(croise[1]) \
+				and (str(pc.get("social", "")) != "solitaire" or int(pc.get("groupe", 0)) == 1) and (str(pc.get("refuge", "")) != "groupe" or int(pc.get("groupe", 0)) >= 3)
+			if not bon:
+				faux += 1
+			refuges[str(pc.get("refuge", ""))] = true
+			quetes[str(pc.get("quete", ""))] = true
+	verif(profils >= 60 and faux == 0 and refuges.size() >= 5 and quetes.size() >= 5 and Profil.de({}).is_empty() and Profil.combien({}, "proie") == 0,
+		"chaque lignée du monde test porte un profil de comportement, à chaque époque (%d profils, %d faux) : %d refuges, %d quêtes ; ses heures et son groupe en viennent" % [
+		profils, faux, refuges.size(), quetes.size()])
+	D.epoque_test = 0
+	await jeu._commencer(D.TEST)
+	if jeu.evolution != null:
+		jeu.evolution.entre_elles = false
+	var jo = jeu.joueur
+	var W = jeu.monde
+	var vider := func() -> void:
+		for b in jeu.get_tree().get_nodes_in_group("betes"):
+			b.remove_from_group("betes")
+			b.queue_free()
+		if jeu.evolution != null:
+			for k in jeu.evolution.lignees:
+				jeu.evolution.lignees[k]["cohorte"] = []
+	vider.call()
+	var proies: Array = jeu.faune["proies_jour"].filter(func(x): return float(x["masse"]) >= 3.0 and float(x["masse"]) <= 400.0 and not (x["lignee"]["plan"].get("locomotion", []) as Array).has("vol"))
+	if proies.is_empty():
+		proies = jeu.faune["proies_jour"]
+	var e: Dictionary = proies[0]
+	# (une bête de cette lignée, avec le profil qu'on veut essayer ; ni craintive ni hardie, 100 pixels par seconde : elle fuit à 110 pixels
+	# d'une veilleuse immobile)
+	var J: Vector2 = jo.position
+	var bete := func(champs: Dictionary, ou: Vector2, role_ := "proie", masse_ := -1.0):
+		var x: Dictionary = e.duplicate(true)
+		var pc: Dictionary = {"heures": "jour", "social": "solitaire", "groupe": 1, "croise": [1, 1], "refuge": "course", "quete": "broute", "territoire": "aucun", "face": "fuit"}
+		pc.merge(champs, true)
+		x["lignee"]["plan"]["comportement"] = pc
+		var b = _bete(x, role_, ou, {})
+		b.crainte = 0.0
+		b.confiance = 0.0
+		b.agressivite = 0.0
+		# (ni attirée par la veilleuse : celle qui vient voir déplace sa place avec elle, scripts/bete.gd, _errer)
+		b.attrait = 0.0
+		b.traque = 0.0
+		b.flair = 200.0
+		b.vitesse = 100.0
+		if masse_ > 0.0:
+			b.masse = masse_
+		return b
+	var pas := func(b, n_: int) -> void:
+		for i in n_:
+			if is_instance_valid(b):
+				b._conduire(0.05)
+	var jusqua := func(b, etat_: String, n_: int) -> bool:
+		for i in n_:
+			if str(b.etat) == etat_:
+				return true
+			b._conduire(0.05)
+		return str(b.etat) == etat_
+	jo.position = J
+	jo.en_mouvement = false
+	# 2. la course : la conduite du jeu
+	var b0 = bete.call({}, J + Vector2(60.0, 0.0))
+	pas.call(b0, 1)
+	var court: bool = str(b0.etat) == "fuit" and b0.terree == 0.0 and b0.perchee == 0.0 and b0.tapie == 0.0
+	_oter(b0)
+	# 3. le terrier : elle rentre chez elle et disparaît ; rien ne l'atteint ; elle ressort quand la veilleuse est loin
+	var b1 = bete.call({"refuge": "terrier"}, J + Vector2(170.0, 0.0))
+	b1.position = J + Vector2(90.0, 0.0)
+	pas.call(b1, 1)
+	var y_court: bool = str(b1.etat) == "refuge" and str(b1._abri) == "terrier"
+	var rentree: bool = jusqua.call(b1, "abritee", 120)
+	pas.call(b1, 30)
+	var pv1: float = b1.pv
+	b1.blesser(5.0, J)
+	var sous_terre: bool = rentree and b1.terree > 0.95 and b1.modulate.a < 0.05 and b1.pv == pv1 and b1._trou_pose and b1.position.distance_to(J + Vector2(170.0, 0.0)) < 6.0
+	jo.position = J + Vector2(-3000.0, 0.0)
+	pas.call(b1, 400)
+	var ressortie: bool = (str(b1.etat) == "repos" or str(b1.etat) == "marche") and b1.terree == 0.0 and b1.modulate.a > 0.99
+	_oter(b1)
+	jo.position = J
+	# (la veilleuse entre elle et son terrier : elle n'y court pas, elle file)
+	var b1b = bete.call({"refuge": "terrier"}, J + Vector2(170.0, 0.0))
+	b1b.position = J + Vector2(-80.0, 0.0)
+	pas.call(b1b, 1)
+	var coupee: bool = str(b1b.etat) == "fuit"
+	_oter(b1b)
+	verif(court and y_court and sous_terre and ressortie and coupee,
+		"le refuge se joue : celle qui court file ; celle qui a un terrier y rentre et disparaît (rien ne l'atteint), ressort quand tout est calme, et file si l'on est sur son chemin")
+	# 4. l'arbre : elle y monte, la main ne l'atteint plus ; un galet, si, et elle le quitte
+	var arbre = W._poser("arbre", J + Vector2(260.0, -40.0), W.palette["feuilles"], 9311)
+	# (un buisson assez haut pour cacher une bête : l'herbier a aussi des plantes basses ; la graine tire la plante)
+	var buisson = null
+	for k in 40:
+		buisson = W._poser("buisson", J + Vector2(40.0, 260.0), W.palette["feuilles"], 9313 + k * 1237)
+		if buisson != null and str(buisson.genre) == "buisson" and float(buisson.hauteur) >= 14.0:
+			break
+		if buisson != null:
+			W.retirer(buisson)
+			buisson = null
+	var montee := false
+	var perchee_ := false
+	var delogee := false
+	if arbre != null:
+		var b2 = bete.call({"refuge": "arbre"}, J + Vector2(80.0, 0.0))
+		# (le lieu a ses arbres : elle va au plus proche de ceux qu'elle peut gagner sans courir vers la veilleuse)
+		var le_sien = Profil._objet(b2, ["arbre", "sapin"], J)
+		pas.call(b2, 1)
+		montee = le_sien != null and str(b2.etat) == "refuge" and str(b2._abri) == "arbre" and jusqua.call(b2, "abritee", 160)
+		pas.call(b2, 30)
+		perchee_ = montee and b2.perchee > 0.95 and b2._abri_h >= 24.0 and b2.terree == 0.0 and b2.position.distance_to(le_sien.position) < 12.0 \
+			and le_sien.position.distance_to(J) > 80.0
+		var pv2: float = b2.pv
+		b2.blesser(1.0, J)
+		pas.call(b2, 40)
+		delogee = b2.pv < pv2 and str(b2.etat) == "fuit" and b2.perchee == 0.0
+		_oter(b2)
+	# 5. le couvert : elle se tapit derrière le buisson ; débusquée, elle file
+	var tapie_ := false
+	var debusquee := false
+	if buisson != null:
+		var b3 = bete.call({"refuge": "couvert"}, J + Vector2(10.0, 70.0))
+		var le_sien3 = Profil._objet(b3, ["buisson"], J, Profil.couvert_mini(b3))
+		pas.call(b3, 1)
+		var y_va: bool = le_sien3 != null and str(b3.etat) == "refuge" and str(b3._abri) == "couvert" and jusqua.call(b3, "abritee", 160)
+		pas.call(b3, 30)
+		# (derrière lui, vu de la veilleuse : plus loin d'elle que le buisson)
+		tapie_ = y_va and b3.tapie > 0.95 and b3.position.distance_to(le_sien3.position) < 60.0 and b3.position.distance_to(J) > le_sien3.position.distance_to(J)
+		# (tant que la veilleuse reste à portée de l'inquiéter, elle n'en bouge pas)
+		var la: Vector2 = b3.position
+		jo.position = la + (J - la).normalized() * 80.0
+		pas.call(b3, 200)
+		tapie_ = tapie_ and b3.position.distance_to(la) < 1.0 and str(b3.etat) == "abritee"
+		jo.position = b3.position + Vector2(-20.0, 0.0)
+		pas.call(b3, 1)
+		debusquee = str(b3.etat) == "fuit"
+		_oter(b3)
+		jo.position = J
+		# (un buisson plus bas qu'elle ne la cache pas : une grande bête n'y va pas — derrière un arbre, ou elle file)
+		var b3b = bete.call({"refuge": "couvert"}, J + Vector2(10.0, 70.0))
+		b3b.largeur = 260.0
+		pas.call(b3b, 1)
+		debusquee = debusquee and Profil.couvert_mini(b3b) > float(le_sien3.hauteur) and (str(b3b.etat) == "fuit" or b3b._abri_p.distance_to(le_sien3.position) > 70.0)
+		_oter(b3b)
+	# 6. immobile : elle se fige, et ne part qu'au dernier moment
+	var b4 = bete.call({"refuge": "immobile"}, J + Vector2(0.0, -100.0))
+	pas.call(b4, 40)
+	var figee: bool = str(b4.etat) == "fige" and b4.tapie > 0.95 and b4.position.distance_to(J + Vector2(0.0, -100.0)) < 1.0
+	jo.position = b4.position + Vector2(0.0, 24.0)
+	pas.call(b4, 1)
+	figee = figee and str(b4.etat) == "fuit"
+	_oter(b4)
+	jo.position = J
+	# 7. l'envol : elle s'enlève, hors de portée de la main, et se pose plus loin
+	var b5 = bete.call({"refuge": "envol"}, J + Vector2(-100.0, 0.0))
+	pas.call(b5, 30)
+	var en_l_air: bool = str(b5.etat) == "envol" and b5.perchee > 0.95 and b5._abri_h > 40.0 and b5.position.distance_to(J) > 100.0 + 1.4 * 100.0 * 2.0
+	pas.call(b5, 400)
+	var posee: bool = (str(b5.etat) == "repos" or str(b5.etat) == "marche") and b5.perchee == 0.0 and b5.position.distance_to(J) > 500.0
+	_oter(b5)
+	verif(arbre != null and buisson != null and montee and perchee_ and delogee and tapie_ and debusquee and figee and en_l_air and posee,
+		"… celle qui grimpe monte à l'arbre (un galet l'en déloge), celle du couvert se tapit derrière un buisson à sa taille jusqu'à ce qu'on la débusque, celle qui se fige ne part qu'au dernier moment, celle qui vole s'enlève et se pose plus loin")
+	# 8. acculée : rattrapée en pleine fuite, frappée, celle qui attaque charge, celle qui menace se retourne et repart, l'autre court
+	var rattraper := func(face_: String, masse_: float) -> Array:
+		var b = bete.call({"face": face_}, J + Vector2(60.0, 0.0), "proie", masse_)
+		pas.call(b, 20)
+		jo.position = b.position + Vector2(-20.0, 0.0)
+		pas.call(b, 1)
+		var e1 := str(b.etat)
+		var d1: float = b._duree
+		pas.call(b, 26)
+		jo.position = b.position + Vector2(-20.0, 0.0)
+		pas.call(b, 2)
+		var e2 := str(b.etat)
+		_oter(b)
+		jo.position = J
+		return [e1, d1, e2]
+	var r_att: Array = rattraper.call("attaque", 40.0)
+	var r_men: Array = rattraper.call("menace", 40.0)
+	var r_fui: Array = rattraper.call("fuit", 40.0)
+	var r_pet: Array = rattraper.call("attaque", 0.4)
+	var b6 = bete.call({"face": "attaque", "refuge": "terrier"}, J + Vector2(170.0, 0.0), "proie", 40.0)
+	b6.blesser(1.0, J)
+	var riposte: bool = str(b6.etat) == "attaque"
+	_oter(b6)
+	var b7 = bete.call({"face": "fuit", "refuge": "terrier"}, J + Vector2(170.0, 0.0), "proie", 40.0)
+	b7.position = J + Vector2(150.0, 0.0)
+	b7.blesser(1.0, J)
+	var rentre: bool = str(b7.etat) == "refuge"
+	_oter(b7)
+	# (faire front : celle qui menace tient sa place sans charger, celle qui attaque charge si l'on insiste)
+	var front := func(face_: String, ecart_: float) -> Array:
+		var b = bete.call({"refuge": "défense", "face": face_}, J + Vector2(100.0, 0.0), "proie", 40.0)
+		pas.call(b, 1)
+		var e1 := str(b.etat)
+		jo.position = b.position + Vector2(-ecart_, 0.0)
+		pas.call(b, 40)
+		var e2 := str(b.etat)
+		jo.position = b.position + Vector2(-20.0, 0.0)
+		pas.call(b, 2)
+		var e3 := str(b.etat)
+		_oter(b)
+		jo.position = J
+		return [e1, e2, e3]
+	# (à 80 pixels, hors de sa portée de charge : elle tient ; à 55, dedans : celle qui attaque charge ; sur elle, l'autre file)
+	var f_men: Array = front.call("menace", 80.0)
+	var f_men2: Array = front.call("menace", 55.0)
+	var f_att: Array = front.call("attaque", 55.0)
+	verif(str(r_att[0]) == "attaque" and str(r_men[0]) == "front" and float(r_men[1]) < 2.0 and str(r_men[2]) == "fuit" and str(r_fui[0]) == "fuit" and str(r_pet[0]) == "front"
+			and riposte and rentre and f_men == ["front", "front", "fuit"] and str(f_men2[1]) != "attaque" and str(f_att[1]) == "attaque",
+		"acculée (rattrapée, frappée), celle qui attaque charge, celle qui menace se retourne, gronde et repart, l'autre court ; trop petite pour charger, elle menace ; celle qui fait front ne charge que si sa lignée attaque")
+	# 9. en groupe : l'alerte passe aux siennes, et elles fuient serrées ; à combien on les croise
+	var harde := []
+	for i in 5:
+		harde.append(bete.call({"refuge": "groupe", "social": "harde", "groupe": 12, "croise": [7, 17]}, J + Vector2(70.0 + 45.0 * float(i), -60.0 - 30.0 * float(i))))
+	var ecart := func(l: Array) -> float:
+		var c := Vector2.ZERO
+		for b in l:
+			c += b.position
+		c /= float(l.size())
+		var s_ := 0.0
+		for b in l:
+			s_ += b.position.distance_to(c)
+		return s_ / float(l.size())
+	var avant: float = ecart.call(harde)
+	pas.call(harde[0], 1)
+	var alertees: int = harde.filter(func(b): return str(b.etat) == "fuit").size()
+	for k in 50:
+		for b in harde:
+			b._conduire(0.05)
+	var apres: float = ecart.call(harde)
+	for b in harde:
+		_oter(b)
+	vider.call()
+	var comptes := {}
+	for s in ["solitaire", "couple", "famille", "harde", "meute", "colonie"]:
+		var mn := 99
+		var mx := 0
+		for i in 60:
+			var c: int = Profil.combien({"social": s}, "proie")
+			mn = mini(mn, c)
+			mx = maxi(mx, c)
+		comptes[s] = [mn, mx]
+	var x_h: Dictionary = e.duplicate(true)
+	x_h["lignee"]["plan"]["comportement"] = {"social": "harde", "groupe": 12, "croise": [7, 17], "refuge": "course", "quete": "broute", "face": "fuit", "territoire": "aucun"}
+	jeu._groupe(x_h, "proie", 520.0, 900.0)
+	var posees: int = jeu.get_tree().get_nodes_in_group("betes").size()
+	vider.call()
+	var x_s: Dictionary = e.duplicate(true)
+	x_s["lignee"]["plan"]["comportement"]["social"] = "solitaire"
+	x_s["sociable"] = 0.9
+	jeu._groupe(x_s, "proie", 520.0, 900.0)
+	var seule: int = jeu.get_tree().get_nodes_in_group("betes").size()
+	vider.call()
+	verif(alertees == 5 and apres < avant * 0.75 and comptes["solitaire"] == [1, 1] and comptes["couple"] == [2, 2] and comptes["harde"] == [3, 6] and comptes["famille"] == [2, 4]
+			and posees >= 3 and posees <= 6 and seule == 1,
+		"en groupe, l'alerte passe aux siennes (%d sur 5) et elles fuient serrées (l'écart entre elles passe de %d à %d pixels) ; on croise une solitaire seule, une harde à %d (de 3 à 6)" % [
+		alertees, int(avant), int(apres), posees])
+	# 10. la quête : ses gestes au repos, où elle va ; le chasseur du jour ; le domaine ; ce que le carnet en dit
+	var gestes := func(quete_: String) -> Dictionary:
+		var b = bete.call({"quete": quete_}, J + Vector2(900.0, 0.0))
+		var c := {}
+		for i in 400:
+			b._geste = ""
+			if Profil.geste(b, float(i) / 400.0):
+				c[str(b._geste)] = int(c.get(str(b._geste), 0)) + 1
+		_oter(b)
+		return c
+	var g_br: Dictionary = gestes.call("broute")
+	var g_cu: Dictionary = gestes.call("cueille")
+	var g_fo: Dictionary = gestes.call("fouille")
+	var aux_buissons := 0
+	var pres_des_siennes := 0
+	if buisson != null:
+		var b8 = bete.call({"quete": "cueille"}, buisson.position + Vector2(120.0, 0.0))
+		var defaut: Vector2 = b8.maison + Vector2(150.0, 0.0)
+		for i in 200:
+			var ou: Vector2 = Profil.ou_aller(b8, defaut)
+			if ou != defaut and W.autour(ou, 70.0 + b8.largeur * 0.3).any(func(o): return str(o.genre) == "buisson" or str(o.genre) == "arbre"):
+				aux_buissons += 1
+		_oter(b8)
+	var b9 = bete.call({"social": "harde", "groupe": 8, "croise": [5, 11]}, J + Vector2(-400.0, -300.0))
+	var b9b = bete.call({"social": "harde", "groupe": 8, "croise": [5, 11]}, J + Vector2(-700.0, -300.0))
+	for i in 200:
+		if Profil.ou_aller(b9, b9.maison + Vector2(150.0, 0.0)).distance_to(b9b.position) < 95.0:
+			pres_des_siennes += 1
+	_oter(b9)
+	_oter(b9b)
+	var r_aff = bete.call({"quete": "affût"}, J + Vector2(900.0, 300.0), "rodeur")
+	var r_pou = bete.call({"quete": "poursuite"}, J + Vector2(900.0, 400.0), "rodeur")
+	var r_fou = bete.call({"quete": "fouille"}, J + Vector2(900.0, 500.0), "rodeur")
+	var portees: Array = [Profil.portee(r_aff), Profil.portee(r_pou), Profil.portee(r_fou), Profil.ardeur(r_aff), Profil.souffle(r_pou)]
+	_oter(r_aff)
+	_oter(r_pou)
+	_oter(r_fou)
+	# (celle qui tient un domaine y revient : sa maison ne suit pas sa fuite ; l'autre reste où la fuite l'a menée)
+	var maisons := []
+	for terr in ["territoire défendu", "aucun"]:
+		var b = bete.call({"territoire": terr}, J + Vector2(60.0, 0.0))
+		var chez: Vector2 = b.maison
+		pas.call(b, 1)
+		# (jusqu'au bout de sa fuite, pas plus : ensuite un appât, une mangeoire du lieu pourraient l'attirer)
+		for i in 200:
+			if str(b.etat) != "fuit":
+				break
+			b._conduire(0.05)
+		maisons.append(b.maison.distance_to(chez))
+		_oter(b)
+	# (le carnet : la page d'une bête connue dit sa vie sociale, sa quête, son refuge, ce qu'elle fait rattrapée)
+	var Pist := load("res://scripts/pistage.gd")
+	var id_e := str(e["id"])
+	var su = jeu.savoir.get(id_e, null)
+	jeu.savoir[id_e] = Pist.CONNUE
+	var lignes_e: Array = Pist.page(jeu, id_e)["lignes"]
+	if su == null:
+		jeu.savoir.erase(id_e)
+	else:
+		jeu.savoir[id_e] = su
+	var pc_e: Dictionary = Profil.de(e["lignee"]["plan"])
+	var carnet_dit: bool = lignes_e.has(Profil.DIT_REFUGE[str(pc_e["refuge"])]) and lignes_e.has(Profil.DIT_SOCIAL[str(pc_e["social"])]) and lignes_e.has(Profil.DIT_QUETE[str(pc_e["quete"])])
+	var dit: Array = Profil.dire({"quete": "fouille", "refuge": "terrier", "face": "attaque", "territoire": "domaine marqué"}, false, 12.0)
+	var dit_ch: Array = Profil.dire({"quete": "affût", "refuge": "couvert", "face": "attaque", "territoire": "aucun"}, true, 40.0)
+	verif(g_br.is_empty() and int(g_cu.get("hume", 0)) > 120 and int(g_fo.get("flaire", 0)) > 120 and int(g_fo.get("pietine", 0)) > 30 and aux_buissons > 60 and pres_des_siennes > 60
+			and portees == [0.75, 1.35, 0.6, 3.0, 1.5] and float(maisons[0]) < 1.0 and float(maisons[1]) > 120.0
+			and (dit[0] as Array).size() == 2 and (dit[1] as Array).size() == 2 and (dit_ch[0] as Array).size() == 1 and (dit_ch[1] as Array).is_empty() and carnet_dit,
+		"la quête se voit : celle qui cueille lève le nez et va aux buissons (%d fois sur 200), celle qui fouille flaire et gratte le sol ; en harde, elle va près des siennes (%d sur 200) ; un chasseur à l'affût charge de plus près, à la course de plus loin ; celle qui tient un domaine y revient (sa place n'a pas bougé ; celle de l'autre, de %d pixels) ; le carnet le dit" % [
+		aux_buissons, pres_des_siennes, int(maisons[1])])
+	if not ok:
+		print("    (", [g_br, g_cu, g_fo, aux_buissons, pres_des_siennes, portees, maisons, dit, dit_ch], ")")
+	# 11. une bête sans profil (une lignée d'Orvane) : rien de tout cela
+	var x_o: Dictionary = e.duplicate(true)
+	x_o["lignee"]["plan"].erase("comportement")
+	var b10 = _bete(x_o, "proie", J + Vector2(60.0, 0.0), {})
+	b10.flair = 200.0
+	b10.crainte = 0.0
+	b10.confiance = 0.0
+	pas.call(b10, 1)
+	var comme_avant: bool = b10.profil.is_empty() and str(b10.etat) == "fuit"
+	var chez10: Vector2 = b10.maison
+	for i in 200:
+		if str(b10.etat) != "fuit":
+			break
+		b10._conduire(0.05)
+	comme_avant = comme_avant and b10.maison.distance_to(chez10) > 120.0 and b10.terree == 0.0 and b10.perchee == 0.0 and b10.tapie == 0.0 and Profil.portee(b10) == 1.0 and Profil.charge_de_front(b10)
+	_oter(b10)
+	verif(comme_avant, "une bête sans profil (une lignée d'Orvane) se conduit comme avant : elle fuit, et reste où sa fuite l'a menée")
+	if arbre != null:
+		arbre.queue_free()
+	if buisson != null:
+		buisson.queue_free()
+	vider.call()
+	D.epoque_test = etait_epoque
+
+
+# UNE MESURE, pas une vérification (-- --essai --seulement mesure-evolution [nuits] [chasseur] [graine]) : ce que la chasse trie
+# vraiment. De vraies bêtes du monde test, que le jeu fait vivre (leur _process, pas à pas), et une chasseuse scriptée qui
+# marche vers une proie et frappe à la lance quand elle la touche ; à chaque aube, le jeu fait le reste (scripts/evolution.gd).
+# chasseur : « proche » (elle va à la plus proche et la poursuit), « approche » (à la plus proche, mais elle ne court pas après
+# une bête qui fuit : elle ne prend que celles qui se laissent approcher), « grosse » (à la plus grosse qu'elle voit, et la
+# poursuit), « trophee » (à celle qui est la plus grosse pour sa lignée, et la poursuit), « courte:N » (à la plus proche, mais
+# elle ne court pas plus de N secondes après une bête qui fuit), « defense » (la nuit : elle ne bouge pas, et frappe les
+# chasseurs qui viennent à elle), « torche » (de même, une torche à la main), « feu » (de même, auprès d'un feu de camp),
+# « aucun » (elle ne chasse pas).
+# Imprime, nuit après nuit, qui est mort et ce que les populations deviennent ; à la fin, trait par trait, l'écart des tuées à
+# toutes celles de la journée, en écarts-types.
+func _mesurer_l_evolution(nuits_: int, chasseur: String, graine_: int) -> void:
+	print("Mesure : l'évolution en direct, %d nuits, chasseuse « %s », graine %d" % [nuits_, chasseur, graine_])
+	var D = jeu.donnees
+	D.epoque_test = 0
+	await jeu._commencer(D.TEST)
+	var E = jeu.evolution
+	var jo = jeu.joueur
+	var R_ = jeu.R
+	E._r.seed = graine_
+	seed(graine_)
+	var de_nuit := chasseur == "defense" or chasseur == "feu" or chasseur == "torche"
+	var role_ := "chasseur" if de_nuit else "proie"
+	var proies: Array = jeu.faune["chasseurs_nuit"] if de_nuit else jeu.faune["proies_jour"]
+	var cles: Array = E.TRAITS.map(func(t): return str(t["id"]))
+	var tuees_n := 0
+	var vues_n := 0
+	var tuees_z := {}
+	var vues_z := {}
+	for k in cles:
+		tuees_z[k] = 0.0
+		vues_z[k] = 0.0
+	var hasard := RandomNumberGenerator.new()
+	hasard.seed = graine_ * 7919
+	var nee := func() -> void:
+		var e: Dictionary = proies[hasard.randi() % proies.size()]
+		var p: Vector2 = jo.position + Vector2.from_angle(hasard.randf() * TAU) * (hasard.randf_range(380.0, 620.0) if de_nuit else hasard.randf_range(520.0, 900.0))
+		jeu._creer(e, role_, p)
+	if chasseur == "feu":
+		# (un feu de camp bien garni, à deux pas d'elle ; l'horloge ne tourne pas pendant la mesure : il ne baisse pas)
+		var feu = jeu.Feu.new()
+		feu.jeu = jeu
+		feu.position = jo.position + Vector2(26.0, 0.0)
+		feu.bois = 40.0
+		jeu.monde.add_child(feu)
+		jeu.feux.append(feu)
+	var jour_de_chasse := 80.0 if de_nuit else 110.0   # secondes : une nuit ; ou ce qu'elle chasse d'un jour (160 de lumière)
+	var souffle := 14.0           # ce qu'elle court après une bête qui fuit, en secondes, avant d'en chercher une autre
+	if chasseur.begins_with("courte:"):
+		souffle = float(chasseur.trim_prefix("courte:"))
+	var en_fuite := 0.0
+	var dt := 0.05
+	for nuit_ in nuits_:
+		# (le milieu du jour, ou de la nuit ; ce qui reste d'hier est encore là, le jeu le compte dans la journée)
+		jeu.horloge = float(jeu.jour) * R_.DUREE + R_.DUREE * (0.86 if de_nuit else 0.25)
+		var cible = null
+		var depuis := 0.0
+		var boude := {}
+		var attente := 0.0
+		var morts := []
+		var t := 0.0
+		while t < jour_de_chasse:
+			t += dt
+			var vivantes: Array = jeu.get_tree().get_nodes_in_group("betes").filter(func(b): return b.role == role_ and b.pv > 0.0)
+			# (une mesure : elle ne meurt pas, pour qu'on voie ce que la chasse trie nuit après nuit)
+			jo.sante = 100.0
+			if chasseur == "torche":
+				jo.torche = 30.0
+			# (le jeu en garde une douzaine autour d'elle, et efface celles qui sont parties trop loin)
+			for b in vivantes:
+				if b.position.distance_to(jo.position) > 1600.0:
+					b.remove_from_group("betes")
+					b.queue_free()
+			if vivantes.size() < (6 if de_nuit else R_.PROIES_JOUR):
+				nee.call()
+			if de_nuit:
+				jo.deplacer(Vector2.ZERO, dt, jeu.monde)
+				attente -= dt
+				for b in vivantes:
+					if attente <= 0.0 and b.position.distance_to(jo.position) <= R_.PORTEE_COUP + 10.0:
+						attente = 0.55
+						b.blesser(R_.DEGATS_LANCE, jo.position)
+						if b.pv <= 0.0 and b.has_meta("evo"):
+							morts.append(b.get_meta("evo")["z"])
+			elif chasseur != "aucun":
+				if cible == null or not is_instance_valid(cible) or cible.pv <= 0.0 or not cible.is_in_group("betes") or t - depuis > 14.0 or cible.position.distance_to(jo.position) > 620.0 \
+						or (chasseur == "approche" and str(cible.etat) == "fuit") or en_fuite > souffle:
+					if cible != null and is_instance_valid(cible):
+						boude[cible.get_instance_id()] = t + 20.0
+					cible = null
+					var mieux := -INF
+					for b in vivantes:
+						var d_: float = b.position.distance_to(jo.position)
+						if d_ > 620.0 or not b.is_in_group("betes") or float(boude.get(b.get_instance_id(), 0.0)) > t or (chasseur == "approche" and str(b.etat) == "fuit"):
+							continue
+						var note: float = float(b.masse) * 1000.0 - d_ if chasseur == "grosse" else -d_
+						if chasseur == "trophee" and b.has_meta("evo"):
+							note = float(b.get_meta("evo")["z"]["taille"]) * 1000.0 - d_
+						if note > mieux:
+							mieux = note
+							cible = b
+					depuis = t
+					en_fuite = 0.0
+				if cible != null:
+					en_fuite += dt if str(cible.etat) == "fuit" else 0.0
+					var vers: Vector2 = cible.position - jo.position
+					if vers.length() > R_.PORTEE_COUP * 0.8:
+						jo.deplacer(vers.normalized(), dt, jeu.monde)
+					else:
+						jo.deplacer(Vector2.ZERO, dt, jeu.monde)
+					attente -= dt
+					if vers.length() <= R_.PORTEE_COUP and attente <= 0.0:
+						attente = 0.55
+						var avant_pv: float = cible.pv
+						cible.blesser(R_.DEGATS_LANCE, jo.position)
+						if avant_pv > 0.0 and cible.pv <= 0.0 and cible.has_meta("evo"):
+							morts.append(cible.get_meta("evo")["z"])
+				else:
+					jo.deplacer(Vector2.ZERO, dt, jeu.monde)
+			for b in jeu.get_tree().get_nodes_in_group("betes"):
+				if is_instance_valid(b):
+					b._process(dt)
+			jo._process(dt)
+		# (qui est mort, auprès de tous ceux de la journée)
+		var n_c := 0
+		for id in E.lignees:
+			for x in E.lignees[id]["cohorte"]:
+				n_c += 1
+				for k in cles:
+					vues_z[k] += float(x["z"][k])
+		for z in morts:
+			for k in cles:
+				tuees_z[k] += float(z[k])
+		tuees_n += morts.size()
+		vues_n += n_c
+		jeu._aube()
+		var cp: Dictionary = E.camp("proie")
+		var cc: Dictionary = E.camp("chasseur")
+		var dents_ := 0
+		var faim_ := 0
+		for id in E.lignees:
+			dents_ += int((E.lignees[id]["suite"] as Array)[-1]["dents"])
+			faim_ += int((E.lignees[id]["suite"] as Array)[-1]["faim"])
+		print("  nuit %d : %d bêtes vues, %d tuées ; loin d'elle, %d proies prises, %d chasseurs morts de faim ; proies : course %+.1f %%, flair %+.1f %%, cuir %+.1f %% ; chasseurs : course %+.1f %%, flair %+.1f %%, morsure %+.1f %%" % [
+			nuit_ + 1, n_c, morts.size(), dents_, faim_, (exp(float(cp["course"])) - 1.0) * 100.0, (exp(float(cp["flair"])) - 1.0) * 100.0, (exp(float(cp["cuir"])) - 1.0) * 100.0,
+			(exp(float(cc["course"])) - 1.0) * 100.0, (exp(float(cc["flair"])) - 1.0) * 100.0, (exp(float(cc["morsure"])) - 1.0) * 100.0])
+	var lignes := []
+	for id in E.lignees:
+		var et: Dictionary = E.etat(id)
+		var vues := 0
+		var tuees_ := 0
+		for q in et["suite"]:
+			vues += int(q["vues"])
+			tuees_ += int(q["chasse"])
+		if tuees_ > 0:
+			lignes.append("%s (%d tuées sur %d vues) : %s" % [str(E.lignees[id]["nom"]), tuees_, vues, E.dire(id) if E.dire(id) != "" else "rien qui se dise"])
+	print("  en %d nuits, %d bêtes tuées. Par lignée :\n    %s" % [nuits_, tuees_n, "\n    ".join(PackedStringArray(lignes))])
+	var ecarts: Array = cles.map(func(k): return "%s %+.3f" % [k, tuees_z[k] / maxf(1.0, float(tuees_n)) - vues_z[k] / maxf(1.0, float(vues_n))])
+	print("  BILAN %s graine %d : %d tuées sur %d vues ; écart des tuées à toutes : %s" % [chasseur, graine_, tuees_n, vues_n, " ; ".join(PackedStringArray(ecarts)) if tuees_n > 0 else "aucune tuée"])
+
+
 # le lieu sans bord, à part : ses noms ne se mêlent pas à ceux de la partie d'avant
 func _lieu_sans_bord() -> void:
 	var PG := load("res://scripts/partie_gardee.gd")
@@ -4105,6 +5114,7 @@ func _lieu_sans_bord() -> void:
 		"l'écran-titre ne propose que « %s » (%s) : plus les lieux d'un seul biome (%d se liraient)" % [propose[0]["nom"] if propose.size() > 0 else "?",
 		propose[0]["detail"] if propose.size() > 0 else "?", jeu.donnees.lieux().size()])
 	await jeu._commencer("prairie", {}, true)
+	verif(not jeu.monde_test and jeu.evolution == null, "hors du monde test, rien n'évolue en direct : la mémoire des lignées d'Orvane reste à Orvane")
 	var W = jeu.monde
 	var jo = jeu.joueur
 	# (ce qu'il y a à moins de 600 pixels d'un point, dans l'ordre : pour dire si c'est le même lieu)

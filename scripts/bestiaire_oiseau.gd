@@ -636,7 +636,25 @@ static func _bipede(p) -> void:
 				var o: Vector2 = M * Vector2(0.5, -0.14)
 				p.taches(Rect2(o - Vector2(lt * 0.46, th * 0.36), Vector2(lt * 0.92, th * 0.56)), 9, maxf(0.6, th * 0.06), maxf(1.0, th * 0.13), T["dos"], 0.66)
 		p.aplat(Planche.ferme(Planche.ellipse(M * Vector2(0.5, 0.62), lt * 0.5, th * 0.16, 10, X.angle()), 1.0), T["encre"], 0.22)
-		p.poils(M * PackedVector2Array([Vector2(0.14, -0.36), Vector2(0.5, -0.42), Vector2(0.86, -0.32)]), th * 0.16, 2.2 - float(m["penche"]), 3.2)
+		# (son tégument, quand le plan le dit — le monde test du tireur, outils/tireur.js : des plumes en rangs de parenthèses, des
+		# écailles en petits arcs, une peau nue ; une lignée d'Orvane ne le dit pas : le poil de l'échine, comme avant)
+		var teg := str(c.get("tegument", ""))
+		if teg == "" or teg == "poils":
+			p.poils(M * PackedVector2Array([Vector2(0.14, -0.36), Vector2(0.5, -0.42), Vector2(0.86, -0.32)]), th * 0.16, 2.2 - float(m["penche"]), 3.2)
+		elif teg != "peau" and L >= 48.0:
+			var d_teg := ""
+			var Yt: Vector2 = m["Y"]
+			var pas := maxf(th * (0.3 if teg == "plumes" else 0.24), 2.8)
+			for rang in (3 if teg == "plumes" else 2):
+				var k := pas * (0.9 + 0.5 * (rang % 2))
+				while k < lt * 0.92:
+					var q: Vector2 = M * Vector2(k / lt, -0.3 + 0.2 * rang) + Vector2(0.0, p.r.randf_range(-0.3, 0.3))
+					if teg == "plumes":
+						d_teg += "M%s Q%s %s" % [Planche.pt(q - Yt * pas * 0.3), Planche.pt(q - X * pas * 0.62), Planche.pt(q + Yt * pas * 0.3)]
+					else:
+						d_teg += "M%s Q%s %s" % [Planche.pt(q - X * pas * 0.22), Planche.pt(q - Yt * pas * 0.3), Planche.pt(q + X * pas * 0.22)]
+					k += pas * p.r.randf_range(0.9, 1.15)
+			p.tracer(d_teg, maxf(0.45, e * 0.4), T["encre"], 0.42)
 	if ligne_q.is_empty():
 		p.volume(Planche.ferme(tronc, 1.0), T["robe"], dedans)
 	else:
@@ -918,10 +936,17 @@ static func _tete_bipede(p, c: Dictionary, m: Dictionary) -> void:
 		p.aplat(Planche.ferme(Planche.ellipse(o + Vector2(hs * 0.2 + ml * 0.4, hs * 0.36), hs * 0.5 + ml * 0.4, hs * 0.2, 8), 1.0), T["ventre"], 0.8)
 		if motif == "masque":
 			p.aplat(Planche.ferme(Planche.ellipse(o + Vector2(hs * 0.16, -hs * 0.1), hs * 0.52, hs * 0.2, 8, -0.1), 1.0), T["dos"].lerp(T["encre"], 0.2), 0.88))
+	var bec := _og(c, "bec")
+	if not bec.is_empty():
+		# (un bec : de la corne sur le museau, crochu chez un chasseur — l'organe « bec », que le monde d'Orvane ne donne pas)
+		var crochu := str(bec.get("forme", "")) == "crochu"
+		var pointe := bout + (Vector2(-hs * 0.02, hs * 0.26) if crochu else Vector2(hs * 0.06, hs * 0.02))
+		p.volume(Planche.ferme(PackedVector2Array([pts2[3], pts2[4], pointe, pts2[5].lerp(pts2[6], 0.2), pts2[6], pts2[6].lerp(pts2[3], 0.45)]), 0.6 if crochu else 0.8),
+			T["os"].lerp(T["dos"], 0.22), Callable(), {"lourd": false, "cerne": 0.9})
 	# la narine, la gueule, les dents
-	p.aplat(Planche.ferme(Planche.ellipse(bout + Vector2(-hs * 0.04, -hs * 0.05), hs * 0.08, hs * 0.06, 6), 1.0), T["truffe"])
+	p.aplat(Planche.ferme(Planche.ellipse(bout + Vector2(-hs * 0.04, -hs * 0.05), hs * 0.08, hs * 0.06, 6), 1.0), T["truffe"] if bec.is_empty() else T["encre"], 1.0 if bec.is_empty() else 0.0)
 	p.tracer("M%s Q%s %s" % [Planche.pt(bout + Vector2(-hs * 0.05, hs * 0.1)), Planche.pt(bout + Vector2(-ml * 0.5 - hs * 0.1, hs * 0.2)), Planche.pt(o + Vector2(hs * 0.1, hs * 0.2))], e * 0.6, T["encre"], 0.85)
-	if carn:
+	if carn and bec.is_empty():
 		var lc: float = hs * (0.36 if p.traits.has("crocs-allonges") else 0.18)
 		for i in (3 if hs >= 9.0 else 1):
 			var b := bout + Vector2(-ml * (0.3 + 0.32 * i) - hs * 0.08, hs * 0.12 + hs * 0.02 * i)
