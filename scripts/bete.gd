@@ -30,6 +30,7 @@ const P := preload("res://scripts/palette.gd")
 const Squelette := preload("res://scripts/squelette.gd")
 const Bestiaire := preload("res://scripts/bestiaire.gd")
 const Profil := preload("res://scripts/profil.gd")
+const Cerveau := preload("res://scripts/cerveau.gd")
 const SHADER_ENCRE := preload("res://shaders/bete_encre.gdshader")
 const CHUTE := 0.55              # elle tombe (secondes)
 const GISANT := 0.7              # elle reste couchée
@@ -71,6 +72,8 @@ var etat := "repos"
 var maison := Vector2.ZERO
 # le comportement de sa lignée, dans le monde test du tireur (scripts/profil.gd) ; vide : une lignée d'Orvane, rien ne change
 var profil := {}
+# le cerveau de sa lignée, si elle en a un (scripts/cerveau.gd) ; null : elle suit son profil, ou les règles d'Orvane
+var cerveau = null
 var terree := 0.0                # de 0 à 1 : au fond de son terrier (on ne la voit plus, on ne l'atteint plus)
 var perchee := 0.0               # de 0 à 1 : montée à l'arbre, ou en l'air (la main ne l'atteint plus ; un galet, si)
 var tapie := 0.0                 # de 0 à 1 : tapie sous un couvert, ou figée
@@ -364,6 +367,7 @@ func preparer(e: Dictionary, r: String, j, biome: String) -> void:
 	flair = 90.0 + 230.0 * float(plan.get("perception", 0.5))
 	audace = float(plan.get("temperament", 0.3))
 	profil = Profil.de(plan) if role == "proie" or role == "rodeur" else {}
+	cerveau = Cerveau.pour(self)
 	if role == "noire":
 		# (chaque cicatrice gardée du collet ralentit sa charge : scripts/noire_collet.gd)
 		vitesse = R.NOIRE_VITESSE * (1.0 - R.NOIRE_CICATRICE_FREIN * float(int(plan.get("cicatrices", 0))))
@@ -835,6 +839,8 @@ func blesser(n: float, depuis: Vector2) -> void:
 			elif not profil.is_empty():
 				# (le monde test : elle charge ou gagne son refuge, d'après sa lignée ; scripts/profil.gd)
 				Profil.frappee(self, depuis)
+				if cerveau != null:
+					cerveau.secouee()
 			else:
 				_fuir(depuis, 4.0 * (1.0 + 0.6 * crainte))
 		"rodeur":
@@ -1138,11 +1144,18 @@ func _proie(delta: float) -> void:
 	var j = jeu.joueur
 	var dj := position.distance_to(j.position)
 	# (l'incendie : elle fuit ses flammes)
-	if etat != "fuit" and jeu.incendie != null and jeu.incendie.brule():
-		for f in jeu.incendie.foyers:
-			if position.distance_to(f.position) < f.rayon() * 0.9:
-				_fuir(f.position, 4.0)
-				break
+	var au_feu := false
+	if jeu.incendie != null and jeu.incendie.brule():
+		au_feu = etat == "fuit"
+		if etat != "fuit":
+			for f in jeu.incendie.foyers:
+				if position.distance_to(f.position) < f.rayon() * 0.9:
+					_fuir(f.position, 4.0)
+					au_feu = true
+					break
+	# (le cerveau de sa lignée choisit ce qu'elle a l'intention de faire ; devant l'incendie, elle fuit sans réfléchir)
+	if cerveau != null and not au_feu and cerveau.conduire(self, delta, dj):
+		return
 	# (dans le monde test, sa lignée a son comportement : son refuge, ce qu'elle fait acculée ; scripts/profil.gd)
 	if not profil.is_empty() and Profil.proie(self, delta, dj):
 		return
@@ -1725,6 +1738,10 @@ func _noire(delta: float) -> void:
 				_mordre_si_pres(dj)
 			elif ordre == "efface":
 				clos = 1.0
+	if tenue_a != Vector2.INF and position.distance_to(tenue_a) > tenue_long:
+		# (tenue au collet, quoi qu'elle fasse — prise par la patte au bord du nœud, sonnée, ramassée —, son corps ne va pas
+		# plus loin que son filin : il la ramène d'un coup)
+		position = tenue_a + (position - tenue_a).normalized() * tenue_long
 	yeux_clos = move_toward(yeux_clos, clos, delta * (0.6 if clos > yeux_clos else 3.0))
 	couchee = move_toward(couchee, couche, delta * (0.5 if couche > couchee else 1.6))
 	de_face = move_toward(de_face, face, delta * 1.6)

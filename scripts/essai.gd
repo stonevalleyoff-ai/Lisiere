@@ -106,6 +106,12 @@ func _lancer() -> void:
 				await _l_evolution_en_direct()
 			"comportement":
 				await _le_comportement_des_lignees()
+			"cerveau":
+				await _le_cerveau_des_lignees()
+			"arene-cerveau":
+				# (un essai, pas une vérification : -- --essai --seulement arene-cerveau <quoi> <lignée> … ; scripts/arene_cerveau.gd)
+				var i_ac := args_e.find("arene-cerveau")
+				await _l_arene_du_cerveau(Array(args_e.slice(i_ac + 1)))
 			"mesure-evolution":
 				# (une mesure, pas une vérification : -- --essai --seulement mesure-evolution [nuits] [chasseur] [graine])
 				var i_me := args_e.find("mesure-evolution")
@@ -152,6 +158,12 @@ func _lancer() -> void:
 	# (le compte de Stone Valley, sans réseau : la porte s'ouvre, refuse ce qui ne peut pas partir, et se ferme)
 	var S = jeu.session
 	var Ses := load("res://scripts/session.gd")
+	if S != null and S.uid == "u-ada":
+		# (le faux compte de l'essai, resté d'une passe coupée avant d'avoir tout remis comme avant : on l'oublie)
+		S.jeton = ""
+		S.uid = ""
+		S.email = ""
+		S._ecrire()
 	verif(S != null and not S.connecte() and str(Ses.URL).contains("ldazucyrnpewkqdneznc"), "le compte est celui de Stone Valley (le Supabase « Vallée de pierre »), et personne n'y est entré")
 	verif(S.dire("Invalid login credentials") == "adresse ou mot de passe incorrect" and S.dire("Email not confirmed").begins_with("adresse pas encore"), "les refus de Supabase sont dits en français")
 	var porte = jeu.ui._porte
@@ -331,12 +343,15 @@ func _lancer() -> void:
 	# la crue : l'eau gagne les creux, pas la butte du réveil ; on y patauge, on y est trempée, un feu s'y noie, on n'en allume pas
 	C.crue = 1.0
 	var creux := Vector2.ZERO
+	var plus_profond := 0.9
 	for k in 1600:
 		var q2 := Vector2(-1800.0 + 90.0 * (k % 40), -1800.0 + 90.0 * (k / 40))
-		# (un creux franc : l'eau y est profonde là où elle sera, et là où sera le feu qu'on y noie)
-		if C.eau(q2) > 0.9 and C.eau(q2 + Vector2(30, 0)) > 0.9 and C.eau(q2 + Vector2(34, 4)) > 0.9:
+		# (un creux franc : l'eau y est profonde là où elle sera, et là où sera le feu qu'on y noie ; le plus profond du lieu,
+		# car à peine plus de 0,9, la seconde passée dans l'eau, le feu qu'on y pose encore allumé, ne la trempait qu'à 39)
+		var fond: float = minf(C.eau(q2), minf(C.eau(q2 + Vector2(30, 0)), C.eau(q2 + Vector2(34, 4))))
+		if fond > plus_profond:
 			creux = q2
-			break
+			plus_profond = fond
 	# (et rien autour qui pousserait ailleurs le feu qu'elle voudra y poser, ni elle : un tronc, un rocher, un vestige — la place
 	# est dégagée, le contrôle ne dépend pas de ce que le tirage du lieu y a mis)
 	if creux != Vector2.ZERO:
@@ -663,6 +678,7 @@ func _lancer() -> void:
 	_le_monde_test()
 	await _l_evolution_en_direct()
 	await _le_comportement_des_lignees()
+	await _le_cerveau_des_lignees()
 	await _lieu_sans_bord()
 	await _la_flore()
 	await _la_repartition()
@@ -1769,11 +1785,13 @@ func _le_collet_de_la_noire() -> void:
 	j.position = N.taniere + Vector2(20.0, 6.0)
 	_noire_joue(2.0)
 	var pas_de_corps: bool = N.corps == null
+	_ecarter_betes(j.position)
 	jeu.agir()
 	var fouillee: bool = couche != null and bool(couche.etat.get("fouillee", false)) and int(inv["filin"]) == 1
 	jeu.agir()
 	verif(couche != null and couche.position.distance_to(N.taniere) < 1.0 and int(couche.etat.get("noeuds", 0)) >= 2 and pas_de_corps and fouillee and int(inv["filin"]) == 1 and j.sante > 60.0,
-		"sa tanière est vide : sa couche froide, et les nœuds qu'elle y a rongés (%d), dont la veilleuse tire un filin, une fois ; plus personne à réveiller" % int(couche.etat.get("noeuds", 0)) if couche != null else "sa couche")
+		("sa tanière est vide : sa couche froide, et les nœuds qu'elle y a rongés (%d), dont la veilleuse tire un filin, une fois ; plus personne à réveiller" % int(couche.etat.get("noeuds", 0)) if couche != null else "sa couche")
+		+ ("" if fouillee and pas_de_corps and int(inv["filin"]) == 1 and j.sante > 60.0 else " (fouillée %s, sans corps %s, filins %d, santé %d)" % [str(fouillee), str(pas_de_corps), int(inv["filin"]), int(j.sante)]))
 	# (le carnet : ce qu'on a appris d'elle, sa dernière page, son portrait aux trois cicatrices)
 	var cles := []
 	for sv in N.SAVOIRS:
@@ -3446,6 +3464,14 @@ func _oter(b) -> void:
 		b.queue_free()
 
 
+# « Agir » frappe d'abord une bête à portée : avant un geste sur une chose (cueillir, fouiller), on écarte celles qui passeraient
+# là — le lieu est tiré au hasard, et une bête de passage prenait le coup une fois sur quelques passes
+func _ecarter_betes(autour: Vector2, r: float = 200.0) -> void:
+	for bt in get_tree().get_nodes_in_group("betes"):
+		if not (str(bt.role) in ["compagne", "echo", "noire"]) and bt.position.distance_to(autour) < r:
+			_oter(bt)
+
+
 # à quelle distance de la veilleuse une proie s'enfuit : on la rapproche, deux pixels à la fois, jusqu'à ce qu'elle parte
 func _fuite(e: Dictionary, memoire: Dictionary, en_marche: bool) -> float:
 	var j = jeu.joueur
@@ -4565,6 +4591,10 @@ func _le_comportement_des_lignees() -> void:
 	var Profil := load("res://scripts/profil.gd")
 	var D = jeu.donnees
 	var etait_epoque: int = D.epoque_test
+	# (ici, la conduite du profil : le cerveau d'une lignée, s'il y en a un, est éteint — il a ses essais, 7 quinquies)
+	var Cerveau := load("res://scripts/cerveau.gd")
+	var cerveau_actif: bool = Cerveau.actif
+	Cerveau.actif = false
 	# 1. ce que porte le fichier : un profil par lignée, à chaque époque, dans les mots du réseau
 	var mots := {"heures": ["nuit", "nuit et crépuscule", "crépuscule", "toute heure", "jour et crépuscule", "jour"],
 		"social": ["solitaire", "couple", "famille", "harde", "meute", "colonie"],
@@ -4707,6 +4737,8 @@ func _le_comportement_des_lignees() -> void:
 	# 5. le couvert : elle se tapit derrière le buisson ; débusquée, elle file
 	var tapie_ := false
 	var debusquee := false
+	var etat_debusquee := ""
+	var trop_bas := false
 	if buisson != null:
 		var b3 = bete.call({"refuge": "couvert"}, J + Vector2(10.0, 70.0))
 		var le_sien3 = Profil._objet(b3, ["buisson"], J, Profil.couvert_mini(b3))
@@ -4721,15 +4753,22 @@ func _le_comportement_des_lignees() -> void:
 		pas.call(b3, 200)
 		tapie_ = tapie_ and b3.position.distance_to(la) < 1.0 and str(b3.etat) == "abritee"
 		jo.position = b3.position + Vector2(-20.0, 0.0)
+		var avant3 := "%s, à l'abri « %s », cerveau %s" % [str(b3.etat), str(b3._abri), "oui" if b3.cerveau != null else "non"]
 		pas.call(b3, 1)
 		debusquee = str(b3.etat) == "fuit"
+		if not debusquee:
+			etat_debusquee = "%s → %s, endormie %.1f, acculée %.1f, face « %s », pv %.0f" % [avant3, str(b3.etat), b3.endormie, b3._accule,
+				str(b3.profil.get("face", "")), b3.pv]
 		_oter(b3)
 		jo.position = J
 		# (un buisson plus bas qu'elle ne la cache pas : une grande bête n'y va pas — derrière un arbre, ou elle file)
 		var b3b = bete.call({"refuge": "couvert"}, J + Vector2(10.0, 70.0))
-		b3b.largeur = 260.0
+		# (assez grande pour que ce buisson-là ne la cache pas, quelle que soit la hauteur qu'il a dans ce lieu-ci)
+		b3b.largeur = maxf(260.0, (float(le_sien3.hauteur) + 1.0) * 10.0)
 		pas.call(b3b, 1)
-		debusquee = debusquee and Profil.couvert_mini(b3b) > float(le_sien3.hauteur) and (str(b3b.etat) == "fuit" or b3b._abri_p.distance_to(le_sien3.position) > 70.0)
+		# (elle file, ou va derrière autre chose — un arbre, un buisson plus haut —, mais pas derrière celui-là)
+		var derriere: Vector2 = le_sien3.position + (le_sien3.position - J).normalized() * (maxf(float(le_sien3.rayon), 6.0) + b3b.largeur * 0.15)
+		trop_bas = Profil.couvert_mini(b3b) > float(le_sien3.hauteur) and (str(b3b.etat) == "fuit" or b3b._abri != "couvert" or b3b._abri_p.distance_to(derriere) > 2.0)
 		_oter(b3b)
 	# 6. immobile : elle se fige, et ne part qu'au dernier moment
 	var b4 = bete.call({"refuge": "immobile"}, J + Vector2(0.0, -100.0))
@@ -4747,8 +4786,13 @@ func _le_comportement_des_lignees() -> void:
 	pas.call(b5, 400)
 	var posee: bool = (str(b5.etat) == "repos" or str(b5.etat) == "marche") and b5.perchee == 0.0 and b5.position.distance_to(J) > 500.0
 	_oter(b5)
-	verif(arbre != null and buisson != null and montee and perchee_ and delogee and tapie_ and debusquee and figee and en_l_air and posee,
-		"… celle qui grimpe monte à l'arbre (un galet l'en déloge), celle du couvert se tapit derrière un buisson à sa taille jusqu'à ce qu'on la débusque, celle qui se fige ne part qu'au dernier moment, celle qui vole s'enlève et se pose plus loin")
+	var rates := []
+	for x in [[arbre != null, "un arbre"], [buisson != null, "un buisson"], [montee, "montée"], [perchee_, "perchée"], [delogee, "délogée"],
+			[tapie_, "tapie"], [debusquee, "débusquée (%s)" % etat_debusquee], [trop_bas, "un buisson trop bas ne la cache pas"], [figee, "figée"], [en_l_air, "en l'air"], [posee, "posée"]]:
+		if not bool(x[0]):
+			rates.append(x[1])
+	verif(rates.is_empty(),
+		"… celle qui grimpe monte à l'arbre (un galet l'en déloge), celle du couvert se tapit derrière un buisson à sa taille jusqu'à ce qu'on la débusque, celle qui se fige ne part qu'au dernier moment, celle qui vole s'enlève et se pose plus loin" + ("" if rates.is_empty() else " — raté : " + ", ".join(rates)))
 	# 8. acculée : rattrapée en pleine fuite, frappée, celle qui attaque charge, celle qui menace se retourne et repart, l'autre court
 	var rattraper := func(face_: String, masse_: float) -> Array:
 		var b = bete.call({"face": face_}, J + Vector2(60.0, 0.0), "proie", masse_)
@@ -4939,6 +4983,152 @@ func _le_comportement_des_lignees() -> void:
 		buisson.queue_free()
 	vider.call()
 	D.epoque_test = etait_epoque
+	Cerveau.actif = cerveau_actif
+
+
+# 7 quinquies. Le cerveau d'une lignée (scripts/cerveau.gd) : le jeu calcule comme l'outil qui l'a fait, il va à qui en a un —
+# celui de l'époque qu'on joue —, et ce qu'il en fait dans l'arène (scripts/arene_cerveau.gd) : sans danger, elle vaque ; le
+# Babarot poursuivi s'envole à temps
+func _le_cerveau_des_lignees() -> void:
+	print("7 quinquies. Le cerveau d'une lignée, dans le monde test")
+	var Cerveau := load("res://scripts/cerveau.gd")
+	var Arene := load("res://scripts/arene_cerveau.gd")
+	var D = jeu.donnees
+	var etait_epoque: int = D.epoque_test
+	var etait_actif: bool = Cerveau.actif
+	var etait_variante: String = Cerveau.variante
+	var texte := FileAccess.get_file_as_string("res://donnees/cerveaux.json")
+	var ce = JSON.parse_string(texte) if texte != "" else null
+	if typeof(ce) != TYPE_DICTIONARY or typeof(ce.get("lignees")) != TYPE_DICTIONARY or (ce["lignees"] as Dictionary).is_empty():
+		verif(false, "donnees/cerveaux.json porte au moins un cerveau de lignée")
+		return
+	# 1. le même calcul qu'outils/cerveau.js, sur l'entrée de contrôle de chaque réseau
+	var ecart := 0.0
+	var reseaux := 0
+	for id_ in ce["lignees"]:
+		for v in ce["lignees"][id_]:
+			var x: Dictionary = ce["lignees"][id_][v]
+			var o: PackedFloat32Array = Cerveau.propager(PackedFloat32Array(x["poids"]), int(x["n_in"]), int(x["n_h"]), int(x["n_out"]),
+				PackedFloat32Array(x["controle"]["x"]))
+			for i in o.size():
+				ecart = maxf(ecart, absf(o[i] - float(x["controle"]["o"][i])))
+			reseaux += 1
+	verif(reseaux > 0 and ecart < 1e-3, "le jeu calcule chaque cerveau comme l'outil qui l'a fait (%d réseaux ; écart le plus grand %.6f)" % [reseaux, ecart])
+	# 2. qui en a un : une bête de la lignée, oui, le cerveau de son époque ; éteint, non ; une lignée sans cerveau qui joue, non
+	D.epoque_test = 0
+	await jeu._commencer(D.TEST)
+	if jeu.evolution != null:
+		jeu.evolution.entre_elles = false
+	var jo = jeu.joueur
+	var vider := func() -> void:
+		for b in jeu.get_tree().get_nodes_in_group("betes"):
+			b.remove_from_group("betes")
+			b.queue_free()
+	vider.call()
+	var L_: Dictionary = ce["lignees"]
+	var joue := func(k: String) -> bool:
+		var ev: Dictionary = (L_.get(k, {}) as Dictionary).get("evolue", {})
+		return not ev.is_empty() and bool(ev.get("joue", true))
+	# (une lignée d'aujourd'hui dont le cerveau joue : le Babarot, s'il en est)
+	var cle0 := ""
+	for k in L_:
+		if str(k).ends_with("@0") and joue.call(str(k)) and (cle0 == "" or str(k) == "tireur-59-l4@0"):
+			cle0 = str(k)
+	if cle0 == "":
+		verif(false, "une lignée d'aujourd'hui a un cerveau qui fait mieux que son profil")
+		D.epoque_test = etait_epoque
+		return
+	var id0 := cle0.get_slice("@", 0)
+	var e0 = null
+	var autre = null
+	for e in jeu.faune["proies_jour"] + jeu.faune["proies_nuit"]:
+		if str(e["id"]) == id0:
+			e0 = e
+		elif autre == null and not joue.call(Cerveau.cle(str(e["id"]), 0)):
+			autre = e
+	if e0 == null:
+		verif(false, "la lignée %s, qui a un cerveau, est une proie du monde test" % id0)
+		D.epoque_test = etait_epoque
+		return
+	var meme := func(c, k: String) -> bool:
+		var x: Dictionary = Cerveau.poids_de(k, "evolue")
+		if c == null or x.is_empty() or c.w.size() != (x["poids"] as Array).size():
+			return false
+		var w_ := PackedFloat32Array(x["poids"])
+		for i in w_.size():
+			if c.w[i] != w_[i]:
+				return false
+		return true
+	Cerveau.actif = true
+	Cerveau.variante = "evolue"
+	var ici: Vector2 = jo.position + Vector2(900.0, 0.0)
+	var b1 = jeu._creer(e0, "proie", ici)
+	var b3 = jeu._creer(autre, "proie", ici + Vector2(0.0, 60.0)) if autre != null else null
+	# (il y a 18 millions d'années, le cerveau qu'elle avait alors — ou aucun, si elle n'en avait pas qui joue)
+	D.epoque_test = 18
+	var b4 = jeu._creer(e0, "proie", ici + Vector2(0.0, 120.0))
+	D.epoque_test = 0
+	var cle18: String = Cerveau.cle(id0, 18)
+	var b4_ok: bool = meme.call(b4.cerveau, cle18) if joue.call(cle18) else b4.cerveau == null
+	Cerveau.actif = false
+	var b2 = jeu._creer(e0, "proie", ici + Vector2(0.0, -60.0))
+	Cerveau.actif = etait_actif
+	Cerveau.variante = etait_variante
+	verif(meme.call(b1.cerveau, cle0) and b2.cerveau == null and b4_ok and (b3 == null or b3.cerveau == null),
+		"une bête de %s naît avec le cerveau de sa lignée aujourd'hui ; il y a 18 millions d'années, avec celui qu'elle avait alors (%s) ; éteint, sans ; une lignée dont le cerveau ne fait pas mieux que son profil suit son profil" % [
+		b1.nom, "le sien" if joue.call(cle18) else "elle n'en avait pas qui joue"])
+	vider.call()
+	if jeu.evolution != null:
+		for k in jeu.evolution.lignees:
+			jeu.evolution.lignees[k]["cohorte"] = []
+	# 3. dans l'arène : sans danger, elle se nourrit ; le Babarot, qu'une veilleuse poursuit, s'envole et lui échappe
+	var ar = Arene.new(jeu)
+	ar.id = id0
+	ar.epoque = 0
+	ar.entree = e0
+	ar.origine = jo.position
+	var w := PackedFloat32Array(Cerveau.poids_de(cle0, "evolue")["poids"])
+	var seule: Dictionary = ar.epreuve(4242, "absente", w)
+	if id0 == "tireur-59-l4":
+		var vivantes := 0
+		var envolees := 0
+		for k in 6:
+			var r: Dictionary = ar.epreuve(5000 + k, "poursuite", w)
+			vivantes += 0 if r["morte"] else 1
+			envolees += 1 if float(r["vol"]) > 0.0 else 0
+		verif(float(seule["mange"]) > 30.0 and vivantes >= 5 and envolees >= 5,
+			"dans l'arène, son cerveau la nourrit quand rien ne la menace (%.0f s sur 40) ; poursuivie, elle s'envole (%d fois sur 6) et en réchappe (%d sur 6)" % [
+			float(seule["mange"]), envolees, vivantes])
+	else:
+		verif(float(seule["mange"]) > 30.0, "dans l'arène, son cerveau la nourrit quand rien ne la menace (%.0f s sur 40)" % float(seule["mange"]))
+	if jeu.evolution != null:
+		jeu.evolution.entre_elles = true
+	D.epoque_test = etait_epoque
+
+
+# L'ARÈNE DU CERVEAU (scripts/arene_cerveau.gd) : chrono, relever, evoluer, comparer — un essai, pas une vérification
+func _l_arene_du_cerveau(a: Array) -> void:
+	var quoi := str(a[0]) if a.size() > 0 else "chrono"
+	var id_ := str(a[1]) if a.size() > 1 else "tireur-59-l4"
+	if quoi == "lister":
+		load("res://scripts/arene_cerveau.gd").lister(jeu, id_)
+		return
+	var ar = load("res://scripts/arene_cerveau.gd").new(jeu)
+	ar.veille = func() -> void: _dit_ms = Time.get_ticks_msec()
+	if not await ar.preparer(id_):
+		verif(false, "l'arène du cerveau : la lignée %s" % id_)
+		return
+	match quoi:
+		"chrono":
+			ar.chrono(int(a[2]) if a.size() > 2 else 10)
+		"trace":
+			ar.trace(int(a[2]) if a.size() > 2 else 20)
+		"relever":
+			ar.relever(int(a[2]), str(a[3]))
+		"evoluer":
+			ar.evoluer(str(a[2]), str(a[3]), int(a[4]) if a.size() > 4 else 1)
+		"comparer":
+			ar.comparer(int(a[2]) if a.size() > 2 else 200, str(a[3]) if a.size() > 3 else "", int(a[4]) if a.size() > 4 else ar.GRAINE_TEST)
 
 
 # UNE MESURE, pas une vérification (-- --essai --seulement mesure-evolution [nuits] [chasseur] [graine]) : ce que la chasse trie
@@ -8347,11 +8537,14 @@ func _le_desert() -> void:
 	# une carcasse ensablée : de la ferraille
 	var ca: Dictionary = T.le_plus_proche("carcasse", Vector2.ZERO)
 	_remettre(Vector2(ca.get("p", Vector2.ZERO)) + Vector2(10.0, 4.0))
+	# (« Agir » frappe d'abord une bête à portée : celles du désert qui passeraient là, on les écarte)
+	_ecarter_betes(j.position)
 	var fer0 := int(j.inventaire.get("ferraille", 0))
 	for k in 3:
 		jeu.agir()
 	verif(not ca.is_empty() and int(j.inventaire["ferraille"]) == fer0 + 3 and T.reste(ca) == 0,
-		"une vieille carcasse, à demi ensablée : trois morceaux de ferraille, puis plus rien")
+		"une vieille carcasse, à demi ensablée : trois morceaux de ferraille, puis plus rien" + ("" if int(j.inventaire.get("ferraille", 0)) == fer0 + 3 else
+		" (%d morceaux)" % (int(j.inventaire.get("ferraille", 0)) - fer0)))
 
 
 
@@ -8991,6 +9184,16 @@ func _les_fruits() -> void:
 	verif(e2 != null and r2 != null and int(e2.fruits) == 1 and int(e2.tombes) == 0 and str(r2.fruit) == "pomme" and int(r2.fruits) == 0 and absf(float(r2._repousse_fruits) - 123.0) < 0.2
 		and int(jeu.joueur.inventaire.get("pomme", 0)) == 3 and int(jeu.joueur.inventaire.get("figue", 0)) == 2,
 		"la partie gardée retient les fruits : un pommier entamé n'en a plus qu'un, un autre, vidé, repousse encore (%d s) ; et les fruits du sac" % int(r2._repousse_fruits if r2 != null else -1))
+	if e2 == null or r2 == null:
+		# (une fois sur quelques passes, l'un des deux arbres n'est pas retrouvé à sa place : ce qu'il y a de plus proche, pour la suite)
+		for q_ in [[p_e, e2], [p_r, r2]]:
+			if q_[1] == null:
+				var proche = null
+				for x in jeu.monde.autour(q_[0], 60.0):
+					if proche == null or x.position.distance_to(q_[0]) < proche.position.distance_to(q_[0]):
+						proche = x
+				print("    (rien à %s ; le plus proche : %s)" % [str(q_[0]), "rien à 60 pixels" if proche == null else "%s « %s » à %.1f pixels" % [
+					str(proche.genre), str(proche.fruit), proche.position.distance_to(q_[0])]])
 
 
 # les grains : la céréale et le riz sauvage, leurs épis puis leur paille ; crus, à peine ; le gruau ; semés, une récolte
@@ -9272,6 +9475,9 @@ func _la_pulpe() -> void:
 		return
 	inv["pulpe"] = 0
 	_remettre(c.position + Vector2(0.0, 2.0))
+	# (« Agir » frappe d'abord une bête à portée : celles du désert qui passeraient là, on les écarte)
+	_ecarter_betes(j.position)
+	j.sante = 100.0
 	jeu.agir()
 	var pique: float = 100.0 - j.sante
 	var une := int(inv["pulpe"])
@@ -9281,7 +9487,8 @@ func _la_pulpe() -> void:
 	var gardee: float = 100.0 - j.sante
 	A.portes.erase("vetement_chaud")
 	verif(tous >= 1 and une == 1 and int(inv["pulpe"]) == 2 and absf(pique - RR.EPINES) < 0.01 and gardee < 0.01 and c.epuise(),
-		"le désert a ses cactus (%d) : d'un bras coupé, sa pulpe ; il pique les mains nues (-%d), la pelisse les garde" % [tous, int(pique)])
+		"le désert a ses cactus (%d) : d'un bras coupé, sa pulpe ; il pique les mains nues (-%d), la pelisse les garde" % [tous, int(pique)]
+		+ ("" if une == 1 and int(inv["pulpe"]) == 2 else " (pulpes : %d puis %d)" % [une, int(inv["pulpe"])]))
 	# au désert, en plein jour : sans rien, le corps passe la chaleur qui tue ; une pulpe mangée, il reste en deçà
 	var ici: Vector2 = c.position + Vector2(-200.0, 120.0)
 	for k in 40:

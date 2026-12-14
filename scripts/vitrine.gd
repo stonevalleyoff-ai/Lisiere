@@ -9,6 +9,10 @@ extends Node
 # attend, tourne, puis va là où ça se passe (sous un arbre, dans l'eau, près de l'arbre frappé, contre les flammes).
 #   --image <chemin> --a 0.3,0.6,0.9   écrit <chemin>_1.png, _2.png… à ces moments (en fractions de la durée)
 #   --lieu tireur --refuges   le monde test : une bête par refuge autour d'elle (terrier, arbre, couvert, figée, envol, harde)
+#   --lieu tireur --cerveau profil|imite|evolue   le monde test : une bête de la lignée qui a un cerveau (donnees/cerveaux.json),
+#     conduite par son profil seul, ou par l'un de ses cerveaux (scripts/cerveau.gd) — le Babarot, ou --lignee <id> — ; la
+#     veilleuse attend, s'approche au pas
+#     et s'arrête à 140 pixels pour la regarder, puis lui court dessus ; la console dit ses intentions (--duree 16)
 #   --ouvert   le lieu sans bord (MONDE-OUVERT.md) : la veilleuse marche droit devant elle
 #   --doigt    les boutons tactiles, comme sur un téléphone ; --carte : à la fin, la pause et la carte du carnet (et ses repères) ;
 #   --carte toute : tout dévoilé (les régions de terre du monde, ou tout le lieu), la carte seule, en plein écran, de loin ;
@@ -74,6 +78,7 @@ extends Node
 
 const R := preload("res://scripts/regles.gd")
 const Profil := preload("res://scripts/profil.gd")
+const Cerveau := preload("res://scripts/cerveau.gd")
 
 var jeu
 var heure := "nuit"
@@ -635,6 +640,8 @@ func _lancer() -> void:
 	# regarde où chacune va ; scripts/profil.gd. De gauche à droite : le terrier, l'arbre, le couvert, celle qui se fige,
 	# l'envol, la harde serrée)
 	if args.has("--refuges") and jeu.monde_test and not jeu.faune["proies_jour"].is_empty():
+		# (les conduites du profil : pas de cerveau, même pour une lignée qui en a un)
+		Cerveau.actif = false
 		for b in get_tree().get_nodes_in_group("betes"):
 			b.remove_from_group("betes")
 			b.queue_free()
@@ -677,6 +684,33 @@ func _lancer() -> void:
 					b.flair = 620.0)
 		jeu.camera.reset_smoothing()
 		_plan = [[0.0, 1.0, "attendre"]]
+	# (--cerveau : une bête de la lignée qui a un cerveau, à sa droite ; la veilleuse la regarde de près, puis la poursuit)
+	if args.has("--cerveau") and jeu.monde_test:
+		var i_cv := args.find("--cerveau")
+		var quel: String = args[i_cv + 1] if i_cv + 1 < args.size() and not str(args[i_cv + 1]).begins_with("--") else "evolue"
+		var ce = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cerveaux.json"))
+		var e_c = null
+		if typeof(ce) == TYPE_DICTIONARY:
+			# (une proie du jour qui a un cerveau à l'époque qu'on joue ; le Babarot, s'il en est un — --lignee <id> : celle-là)
+			var voulue: String = args[args.find("--lignee") + 1] if args.has("--lignee") and args.find("--lignee") + 1 < args.size() else "tireur-59-l4"
+			for e in jeu.faune["proies_jour"] + jeu.faune["proies_nuit"]:
+				if (ce.get("lignees", {}) as Dictionary).has(Cerveau.cle(str(e["id"]), int(jeu.donnees.epoque_test))) and (e_c == null or str(e["id"]) == voulue):
+					e_c = e
+		if e_c != null:
+			for b in get_tree().get_nodes_in_group("betes"):
+				b.remove_from_group("betes")
+				b.queue_free()
+			Cerveau.actif = quel != "profil"
+			Cerveau.variante = quel if quel != "profil" else ""
+			var jc: Vector2 = jeu.joueur.position
+			var bc = jeu._creer(e_c, "proie", jc + Vector2(260.0, -40.0))
+			# (ni attirée ni traquée : qu'on ne voie que sa conduite)
+			bc.attrait = 0.0
+			bc._tentation_t = 1e9
+			_fait["cible"] = bc
+			print("vitrine : %s, conduite par %s" % [bc.nom, "son profil seul" if bc.cerveau == null else "son cerveau « %s »" % quel])
+			jeu.camera.reset_smoothing()
+			_plan = [[0.0, 0.15, "attendre"], [0.15, 0.62, "observer"], [0.62, 1.0, "poursuivre"]]
 	if args.has("--recense"):
 		var ou_r: String = str(jeu.monde.carte.type_en(jeu.joueur.position)) if jeu.monde.carte != null else str(jeu.biome)
 		# (le monde ouvert : l'herbier du biome où elle est se lit en approchant ; on l'attend, et ses morceaux refaits)
@@ -1122,6 +1156,24 @@ func _process(delta: float) -> void:
 		"aller":
 			var da: Vector2 = _but - j.position
 			j.deplacer(da.normalized() if da.length() > 6.0 else Vector2.ZERO, delta, jeu.monde)
+		"observer", "poursuivre":
+			# (--cerveau : au pas jusqu'à 140 pixels d'elle, puis elle la regarde ; ou elle lui court dessus)
+			var bc = _fait.get("cible")
+			if bc != null and is_instance_valid(bc) and bc.is_in_group("betes"):
+				var dv: Vector2 = bc.position - j.position
+				if geste == "poursuivre":
+					j.deplacer(dv.normalized() if dv.length() > 30.0 else Vector2.ZERO, delta, jeu.monde)
+				elif dv.length() > 140.0:
+					j.deplacer(dv.normalized() * 0.5, delta, jeu.monde)
+				else:
+					j.deplacer(Vector2.ZERO, delta, jeu.monde)
+					j.regard = signf(dv.x) if absf(dv.x) > 2.0 else j.regard
+				var dit := "%s %s" % [str(bc.etat), Cerveau.INTENTIONS[bc.cerveau.intention] if bc.cerveau != null else ""]
+				if str(_fait.get("dit", "")) != dit:
+					_fait["dit"] = dit
+					print("vitrine : à %.1f s, à %d pixels d'elle : %s" % [_t, int(dv.length()), dit])
+			else:
+				j.deplacer(Vector2.ZERO, delta, jeu.monde)
 		"torche":
 			if not _fait.has("torche"):
 				_fait["torche"] = true
