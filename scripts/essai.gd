@@ -343,12 +343,15 @@ func _lancer() -> void:
 	# la crue : l'eau gagne les creux, pas la butte du réveil ; on y patauge, on y est trempée, un feu s'y noie, on n'en allume pas
 	C.crue = 1.0
 	var creux := Vector2.ZERO
+	var plus_profond := 0.9
 	for k in 1600:
 		var q2 := Vector2(-1800.0 + 90.0 * (k % 40), -1800.0 + 90.0 * (k / 40))
-		# (un creux franc : l'eau y est profonde là où elle sera, et là où sera le feu qu'on y noie)
-		if C.eau(q2) > 0.9 and C.eau(q2 + Vector2(30, 0)) > 0.9 and C.eau(q2 + Vector2(34, 4)) > 0.9:
+		# (un creux franc : l'eau y est profonde là où elle sera, et là où sera le feu qu'on y noie ; le plus profond du lieu,
+		# car à peine plus de 0,9, la seconde passée dans l'eau, le feu qu'on y pose encore allumé, ne la trempait qu'à 39)
+		var fond: float = minf(C.eau(q2), minf(C.eau(q2 + Vector2(30, 0)), C.eau(q2 + Vector2(34, 4))))
+		if fond > plus_profond:
 			creux = q2
-			break
+			plus_profond = fond
 	# (et rien autour qui pousserait ailleurs le feu qu'elle voudra y poser, ni elle : un tronc, un rocher, un vestige — la place
 	# est dégagée, le contrôle ne dépend pas de ce que le tirage du lieu y a mis)
 	if creux != Vector2.ZERO:
@@ -9422,6 +9425,11 @@ func _la_pulpe() -> void:
 		return
 	inv["pulpe"] = 0
 	_remettre(c.position + Vector2(0.0, 2.0))
+	# (« Agir » frappe d'abord une bête à portée : celles du désert qui passeraient là, on les écarte)
+	for bt in get_tree().get_nodes_in_group("betes"):
+		if not (str(bt.role) in ["compagne", "echo", "noire"]) and bt.position.distance_to(j.position) < 200.0:
+			_oter(bt)
+	j.sante = 100.0
 	jeu.agir()
 	var pique: float = 100.0 - j.sante
 	var une := int(inv["pulpe"])
@@ -9431,7 +9439,8 @@ func _la_pulpe() -> void:
 	var gardee: float = 100.0 - j.sante
 	A.portes.erase("vetement_chaud")
 	verif(tous >= 1 and une == 1 and int(inv["pulpe"]) == 2 and absf(pique - RR.EPINES) < 0.01 and gardee < 0.01 and c.epuise(),
-		"le désert a ses cactus (%d) : d'un bras coupé, sa pulpe ; il pique les mains nues (-%d), la pelisse les garde" % [tous, int(pique)])
+		"le désert a ses cactus (%d) : d'un bras coupé, sa pulpe ; il pique les mains nues (-%d), la pelisse les garde" % [tous, int(pique)]
+		+ ("" if une == 1 and int(inv["pulpe"]) == 2 else " (pulpes : %d puis %d)" % [une, int(inv["pulpe"])]))
 	# au désert, en plein jour : sans rien, le corps passe la chaleur qui tue ; une pulpe mangée, il reste en deçà
 	var ici: Vector2 = c.position + Vector2(-200.0, 120.0)
 	for k in 40:
