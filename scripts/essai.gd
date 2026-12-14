@@ -1785,11 +1785,13 @@ func _le_collet_de_la_noire() -> void:
 	j.position = N.taniere + Vector2(20.0, 6.0)
 	_noire_joue(2.0)
 	var pas_de_corps: bool = N.corps == null
+	_ecarter_betes(j.position)
 	jeu.agir()
 	var fouillee: bool = couche != null and bool(couche.etat.get("fouillee", false)) and int(inv["filin"]) == 1
 	jeu.agir()
 	verif(couche != null and couche.position.distance_to(N.taniere) < 1.0 and int(couche.etat.get("noeuds", 0)) >= 2 and pas_de_corps and fouillee and int(inv["filin"]) == 1 and j.sante > 60.0,
-		"sa tanière est vide : sa couche froide, et les nœuds qu'elle y a rongés (%d), dont la veilleuse tire un filin, une fois ; plus personne à réveiller" % int(couche.etat.get("noeuds", 0)) if couche != null else "sa couche")
+		("sa tanière est vide : sa couche froide, et les nœuds qu'elle y a rongés (%d), dont la veilleuse tire un filin, une fois ; plus personne à réveiller" % int(couche.etat.get("noeuds", 0)) if couche != null else "sa couche")
+		+ ("" if fouillee and pas_de_corps and int(inv["filin"]) == 1 and j.sante > 60.0 else " (fouillée %s, sans corps %s, filins %d, santé %d)" % [str(fouillee), str(pas_de_corps), int(inv["filin"]), int(j.sante)]))
 	# (le carnet : ce qu'on a appris d'elle, sa dernière page, son portrait aux trois cicatrices)
 	var cles := []
 	for sv in N.SAVOIRS:
@@ -3460,6 +3462,14 @@ func _oter(b) -> void:
 	if is_instance_valid(b):
 		b.remove_from_group("betes")
 		b.queue_free()
+
+
+# « Agir » frappe d'abord une bête à portée : avant un geste sur une chose (cueillir, fouiller), on écarte celles qui passeraient
+# là — le lieu est tiré au hasard, et une bête de passage prenait le coup une fois sur quelques passes
+func _ecarter_betes(autour: Vector2, r: float = 200.0) -> void:
+	for bt in get_tree().get_nodes_in_group("betes"):
+		if not (str(bt.role) in ["compagne", "echo", "noire"]) and bt.position.distance_to(autour) < r:
+			_oter(bt)
 
 
 # à quelle distance de la veilleuse une proie s'enfuit : on la rapproche, deux pixels à la fois, jusqu'à ce qu'elle parte
@@ -8496,9 +8506,7 @@ func _le_desert() -> void:
 	var ca: Dictionary = T.le_plus_proche("carcasse", Vector2.ZERO)
 	_remettre(Vector2(ca.get("p", Vector2.ZERO)) + Vector2(10.0, 4.0))
 	# (« Agir » frappe d'abord une bête à portée : celles du désert qui passeraient là, on les écarte)
-	for bt in get_tree().get_nodes_in_group("betes"):
-		if not (str(bt.role) in ["compagne", "echo", "noire"]) and bt.position.distance_to(j.position) < 200.0:
-			_oter(bt)
+	_ecarter_betes(j.position)
 	var fer0 := int(j.inventaire.get("ferraille", 0))
 	for k in 3:
 		jeu.agir()
@@ -9426,9 +9434,7 @@ func _la_pulpe() -> void:
 	inv["pulpe"] = 0
 	_remettre(c.position + Vector2(0.0, 2.0))
 	# (« Agir » frappe d'abord une bête à portée : celles du désert qui passeraient là, on les écarte)
-	for bt in get_tree().get_nodes_in_group("betes"):
-		if not (str(bt.role) in ["compagne", "echo", "noire"]) and bt.position.distance_to(j.position) < 200.0:
-			_oter(bt)
+	_ecarter_betes(j.position)
 	j.sante = 100.0
 	jeu.agir()
 	var pique: float = 100.0 - j.sante
