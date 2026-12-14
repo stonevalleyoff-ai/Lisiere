@@ -9152,6 +9152,16 @@ func _les_fruits() -> void:
 	verif(e2 != null and r2 != null and int(e2.fruits) == 1 and int(e2.tombes) == 0 and str(r2.fruit) == "pomme" and int(r2.fruits) == 0 and absf(float(r2._repousse_fruits) - 123.0) < 0.2
 		and int(jeu.joueur.inventaire.get("pomme", 0)) == 3 and int(jeu.joueur.inventaire.get("figue", 0)) == 2,
 		"la partie gardée retient les fruits : un pommier entamé n'en a plus qu'un, un autre, vidé, repousse encore (%d s) ; et les fruits du sac" % int(r2._repousse_fruits if r2 != null else -1))
+	if e2 == null or r2 == null:
+		# (une fois sur quelques passes, l'un des deux arbres n'est pas retrouvé à sa place : ce qu'il y a de plus proche, pour la suite)
+		for q_ in [[p_e, e2], [p_r, r2]]:
+			if q_[1] == null:
+				var proche = null
+				for x in jeu.monde.autour(q_[0], 60.0):
+					if proche == null or x.position.distance_to(q_[0]) < proche.position.distance_to(q_[0]):
+						proche = x
+				print("    (rien à %s ; le plus proche : %s)" % [str(q_[0]), "rien à 60 pixels" if proche == null else "%s « %s » à %.1f pixels" % [
+					str(proche.genre), str(proche.fruit), proche.position.distance_to(q_[0])]])
 
 
 # les grains : la céréale et le riz sauvage, leurs épis puis leur paille ; crus, à peine ; le gruau ; semés, une récolte
