@@ -18,8 +18,9 @@ extends RefCounted
 #   Toujours le même lieu (GRAINE_LIEU), et la bête n'y mange pas les plantes : une épreuve rejouée donne la même chose.
 #
 #   LA NOTE D'UNE ÉPREUVE (ce que la sélection garde) : le temps passé à se nourrir — vaquer, au repos ou en marche —, moins
-#   0,5 par seconde de course et 1 par seconde de vol (ce que ça coûte), moins 40 si elle meurt (et elle ne mange plus).
-#   Ces poids sont posés à la main.
+#   0,5 par seconde de course, 1 par seconde de vol et 3 par envol (ce que ça coûte : le départ est la part la plus chère d'un
+#   vol ; sans lui, et sans le vol qu'elle finit — scripts/cerveau.gd —, l'évolution la faisait s'envoler et se reposer sans
+#   arrêt), moins 40 si elle meurt (et elle ne mange plus). Ces poids sont posés à la main.
 #
 #   CE QU'ELLE FAIT (quoi)
 #     chrono <lignée> [n]                       le temps d'une épreuve
@@ -43,6 +44,7 @@ const DT := 0.05
 const MORT := 40.0
 const COUT_COURSE := 0.5
 const COUT_VOL := 1.0
+const COUT_ENVOL := 3.0
 const N_H := 32
 # (l'évolution)
 const PAIRES := 8
@@ -196,17 +198,19 @@ func epreuve(graine: int, scenario: String, poids: PackedFloat32Array, releve = 
 			t_mort = t
 			break
 		var avant_pas: float = c._pas
+		var en_l_air: bool = b.etat == "envol"
 		b._conduire(DT)
 		b._animer(DT)
-		if releve != null and c._pas > avant_pas and c._dernieres.size() > 0:
+		# (en l'air, son cerveau ne décide pas — scripts/cerveau.gd, conduire — : ces instants-là ne sont pas relevés)
+		if releve != null and c._pas > avant_pas and c._dernieres.size() > 0 and not en_l_air:
 			# (ce qu'elle percevait en décidant, et ce que le profil lui a fait faire, cette image)
 			var ligne: Array = Array(c._dernieres)
 			ligne.append(c._ce_que_fait_le_profil(b) if c.observer else c.intention)
 			releve.append(ligne)
 			n_rel += 1
-	var note: float = c.mange_t - COUT_COURSE * c.fuite_t - COUT_VOL * c.vol_t - (MORT if morte else 0.0)
+	var note: float = c.mange_t - COUT_COURSE * c.fuite_t - COUT_VOL * c.vol_t - COUT_ENVOL * c.envols - (MORT if morte else 0.0)
 	var r := {"scenario": scenario, "note": note, "morte": morte, "t_mort": t_mort, "mange": c.mange_t, "fuite": c.fuite_t,
-		"vol": c.vol_t, "guet": c.guet_t, "ecart": c.ecart_t, "refuge": c.refuge_t, "alerte_d": c.alerte_d, "releves": n_rel}
+		"vol": c.vol_t, "envols": c.envols, "guet": c.guet_t, "ecart": c.ecart_t, "refuge": c.refuge_t, "alerte_d": c.alerte_d, "releves": n_rel}
 	# (elle s'en va tout de suite — l'arène ne laisse pas passer d'image ; sa cohorte d'aujourd'hui aussi, qu'elle ne grossisse pas)
 	b.remove_from_group("betes")
 	b.get_parent().remove_child(b)
@@ -281,12 +285,12 @@ func relever(n: int, fichier: String) -> void:
 func _cumuler(notes: Dictionary, r: Dictionary) -> void:
 	var s: String = r["scenario"]
 	if not notes.has(s):
-		notes[s] = {"n": 0, "note": 0.0, "vivantes": 0, "mange": 0.0, "fuite": 0.0, "vol": 0.0, "guet": 0.0, "ecart": 0.0, "alertes": []}
+		notes[s] = {"n": 0, "note": 0.0, "vivantes": 0, "mange": 0.0, "fuite": 0.0, "vol": 0.0, "envols": 0.0, "guet": 0.0, "ecart": 0.0, "alertes": []}
 	var x: Dictionary = notes[s]
 	x["n"] += 1
 	x["note"] += float(r["note"])
 	x["vivantes"] += 0 if r["morte"] else 1
-	for k in ["mange", "fuite", "vol", "guet", "ecart"]:
+	for k in ["mange", "fuite", "vol", "envols", "guet", "ecart"]:
 		x[k] += float(r[k])
 	if float(r["alerte_d"]) >= 0.0:
 		x["alertes"].append(float(r["alerte_d"]))
@@ -294,7 +298,7 @@ func _cumuler(notes: Dictionary, r: Dictionary) -> void:
 
 func _imprimer(qui: String, notes: Dictionary) -> Dictionary:
 	print("  %s :" % qui)
-	print("    veilleuse   épreuves  note  vivantes  mange(s)  course(s)  vol(s)  guet(s)  écart(s)  partie à (px, médiane ; part)")
+	print("    veilleuse   épreuves  note  vivantes  mange(s)  course(s)  vol(s)  envols  guet(s)  écart(s)  partie à (px, médiane ; part)")
 	var tout := {"n": 0, "note": 0.0}
 	for s in SCENARIOS + ["charge"]:
 		if not notes.has(s):
@@ -304,9 +308,9 @@ func _imprimer(qui: String, notes: Dictionary) -> Dictionary:
 		var a: Array = x["alertes"]
 		a.sort()
 		var med := "—" if a.is_empty() else "%d" % int(a[a.size() / 2])
-		print("    %-10s  %8d  %5.1f  %7d%%  %8.1f  %9.1f  %6.1f  %7.1f  %8.1f  %s ; %d%%" % [s, int(nn), float(x["note"]) / nn,
+		print("    %-10s  %8d  %5.1f  %7d%%  %8.1f  %9.1f  %6.1f  %6.1f  %7.1f  %8.1f  %s ; %d%%" % [s, int(nn), float(x["note"]) / nn,
 			int(round(100.0 * float(x["vivantes"]) / nn)), float(x["mange"]) / nn, float(x["fuite"]) / nn, float(x["vol"]) / nn,
-			float(x["guet"]) / nn, float(x["ecart"]) / nn, med, int(round(100.0 * float(a.size()) / nn))])
+			float(x["envols"]) / nn, float(x["guet"]) / nn, float(x["ecart"]) / nn, med, int(round(100.0 * float(a.size()) / nn))])
 		tout["n"] += int(nn)
 		tout["note"] += float(x["note"])
 	var moy := float(tout["note"]) / maxf(1.0, float(tout["n"]))

@@ -4572,6 +4572,10 @@ func _le_comportement_des_lignees() -> void:
 	var Profil := load("res://scripts/profil.gd")
 	var D = jeu.donnees
 	var etait_epoque: int = D.epoque_test
+	# (ici, la conduite du profil : le cerveau d'une lignée, s'il y en a un, est éteint — il a ses essais, 7 quinquies)
+	var Cerveau := load("res://scripts/cerveau.gd")
+	var cerveau_actif: bool = Cerveau.actif
+	Cerveau.actif = false
 	# 1. ce que porte le fichier : un profil par lignée, à chaque époque, dans les mots du réseau
 	var mots := {"heures": ["nuit", "nuit et crépuscule", "crépuscule", "toute heure", "jour et crépuscule", "jour"],
 		"social": ["solitaire", "couple", "famille", "harde", "meute", "colonie"],
@@ -4946,6 +4950,7 @@ func _le_comportement_des_lignees() -> void:
 		buisson.queue_free()
 	vider.call()
 	D.epoque_test = etait_epoque
+	Cerveau.actif = cerveau_actif
 
 
 # 7 quinquies. Le cerveau d'une lignée (scripts/cerveau.gd) : le jeu calcule comme l'outil qui l'a fait, il va à qui en a un,

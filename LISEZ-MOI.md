@@ -305,35 +305,38 @@ Une lignée du monde test, le **Babarot sylvestre** (`tireur-59-l4` : 1,7 kg, de
 | **ce qu'elle perçoit** (20 entrées) | la veilleuse, si elle la voit (de combien loin dépend de ce qu'elle fait : la tête dans l'herbe, d'aussi loin que sa lignée fuit), sa distance, si elle approche et à quelle vitesse ; son refuge ; sa santé, sa faim, depuis quand tout est calme, la méfiance de sa population ; ce qu'elle faisait et depuis quand |
 | **le réseau** | 20 entrées → 32 neurones → une note par intention (837 poids) ; elle prend la meilleure |
 | **ses réflexes** | restent ceux du jeu : frappée, rattrapée, devant l'incendie, elle réagit comme avant |
+| **en l'air** | elle finit son vol : elle se pose quand sa lignée se pose (assez loin, au bout de quelques secondes), puis décide aussitôt |
 
-**Comment il a été fait.** Dans l'**arène** (`scripts/arene_cerveau.gd`) : le vrai jeu, sans écran, une bête seule, et une veilleuse scriptée qui, pendant 40 secondes, reste loin, passe à côté, s'approche au pas et la regarde sans jamais frapper, s'approche et frappe dès qu'elle la touche, ou s'approche puis lui court dessus. Une épreuve est notée : le temps passé à se nourrir, moins ce que coûtent la course (0,5 par seconde) et le vol (1 par seconde), moins 40 si elle meurt. L'arène est toujours le même lieu : une épreuve rejouée donne la même chose, au chiffre près.
+**Comment il a été fait.** Dans l'**arène** (`scripts/arene_cerveau.gd`) : le vrai jeu, sans écran, une bête seule, et une veilleuse scriptée qui, pendant 40 secondes, reste loin, passe à côté, s'approche au pas et la regarde sans jamais frapper, s'approche et frappe dès qu'elle la touche, ou s'approche puis lui court dessus. Une épreuve est notée : le temps passé à se nourrir, moins ce que coûtent la course (0,5 par seconde), le vol (1 par seconde) et chaque envol (3 : le départ est la part la plus chère d'un vol), moins 40 si elle meurt. L'arène est toujours le même lieu : une épreuve rejouée donne la même chose, au chiffre près.
 
-1. **Imiter.** 800 épreuves conduites par le profil seul donnent 107 200 décisions : ce qu'elle percevait, ce que le profil lui faisait faire. Le réseau apprend à faire de même (`outils/cerveau.js imiter`, 13 secondes) : 97 % de décisions justes sur celles qu'il n'a pas apprises. Un réseau qui recopie ce qu'elle faisait déjà a presque tout juste, sans jamais partir à temps : les changements d'intention comptent 25 fois plus.
-2. **Évoluer.** Ce cerveau imité part dans une stratégie d'évolution : à chaque génération, 16 variantes de ses poids jouent les mêmes dix épreuves, et ses poids vont du côté des meilleures. 200 générations, environ 25 minutes de calcul. La note cesse de monter vers la 80e.
+1. **Imiter.** 800 épreuves conduites par le profil seul donnent 88 010 décisions (les instants en l'air n'en sont pas : elle n'y décide rien) : ce qu'elle percevait, ce que le profil lui faisait faire. Le réseau apprend à faire de même (`outils/cerveau.js imiter`, 13 secondes) : 98,5 % des changements d'intention justes sur ceux qu'il n'a pas appris, 91 % des envols. Un réseau qui recopie ce qu'elle faisait déjà a presque tout juste, sans jamais partir à temps : les changements d'intention comptent 25 fois plus.
+2. **Évoluer.** Ce cerveau imité part dans une stratégie d'évolution : à chaque génération, 16 variantes de ses poids jouent les mêmes dix épreuves, et ses poids vont du côté des meilleures. 200 générations, environ 25 minutes de calcul. La note moyenne passe de 16,6 à 27 et cesse de monter vers la 60e.
 
-**Ce que ça donne**, sur 500 épreuves jamais jouées pendant l'évolution, plus 100 d'une veilleuse que l'arène ne montre jamais (`-- --essai --seulement arene-cerveau comparer tireur-59-l4 500`). La note moyenne, puis : la part des épreuves où elle s'envole, de combien loin (médiane), son temps en l'air, la part de celles qui en réchappent.
+**Une première évolution avait triché.** Elle comptait les secondes de vol, pas les envols, et le cerveau pouvait faire se poser la bête à tout instant : poursuivi, il s'envolait et se reposait sans arrêt (des vols d'une demi-seconde, 0,3 seconde au sol entre deux), ce qu'aucun oiseau ne fait. Le film l'a montré, pas la note. D'où le coût de l'envol, et le vol qu'elle finit avant de décider.
+
+**Ce que ça donne**, sur 500 épreuves jamais jouées pendant l'évolution, plus 100 d'une veilleuse que l'arène ne montre jamais (`-- --essai --seulement arene-cerveau comparer tireur-59-l4 500`). La note moyenne, puis : la part des épreuves où elle s'envole, de combien loin (médiane), ses envols, la part de celles qui en réchappent.
 
 | la veilleuse (épreuves) | profil seul | cerveau imité | cerveau évolué |
 | --- | --- | --- | --- |
 | reste loin (63) | 40,0 | 40,0 | 40,0 |
-| passe à côté, de 110 à 260 px (87) | 34,1 · 66 %, à 200 px | 35,4 · 64 %, à 193 px | **39,9** · 16 %, à 109 px |
-| la regarde, arrêtée à 110-200 px, sans frapper (111) | 13,0 · 95 %, 13,5 s en l'air | 16,1 · 90 %, 11,9 s | **40,0** · 2 % |
-| s'approche au pas et frappe (118) | 22,9 · à 191 px, 8,6 s · 100 % | 24,3 · à 186 px, 7,8 s · 100 % | **29,3** · à 102 px, 5,0 s · 100 % |
-| s'approche, puis lui court dessus (121) | 14,8 · à 189 px, 12,6 s · 100 % | 16,6 · à 175 px, 11,7 s · 100 % | **22,8** · à 107 px, 8,1 s · **99 %** |
-| **moyenne** (500) | 22,9 | 24,5 | **33,3** |
-| *hors arène* : lui court dessus dès le départ (100) | 21,0 · 9,5 s · 100 % | 19,2 · 10,4 s · 100 % | **26,5** · 6,6 s · 100 % |
+| passe à côté, de 110 à 260 px (87) | 32,1 · 66 %, à 200 px | 32,6 · 64 %, à 193 px | **39,2** · 8 %, à 96 px |
+| la regarde, arrêtée à 110-200 px, sans frapper (111) | 2,8 · 95 %, 3,4 envols | 5,9 · 90 %, 3,1 envols | **39,9** · 1 % |
+| s'approche au pas et frappe (118) | **16,8** · à 191 px, 2,0 envols · 100 % | **16,8** · à 186 px, 2,0 envols · 100 % | 15,3 · à 85 px, 1,8 envol · **95 %** |
+| s'approche, puis lui court dessus (121) | 5,7 · à 189 px, 3,0 envols · 100 % | 5,8 · à 175 px, 3,0 envols · 100 % | **14,1** · à 104 px, 2,2 envols · 99 % |
+| **moyenne** (500) | 16,6 | 17,4 | **27,8** |
+| *hors arène* : lui court dessus dès le départ (100) | 14,2 · 100 % | 13,8 · 100 % | **16,2** · 99 % |
 
-- **Le cerveau évolué laisse venir.** Il a appris qu'une veilleuse qui s'arrête pour regarder ne frappe pas, qu'une veilleuse qui passe ne vient pas, et qu'à pied on lui échappe encore en s'envolant à une centaine de pixels : il part deux fois moins loin que son profil, et se nourrit presque autant que si personne n'était là. De vrais oiseaux habitués aux passants font de même : ils laissent approcher de plus près.
-- **Il le paie un peu** : une bête morte sur 121 poursuites, contre aucune avec le profil.
+- **Le cerveau évolué laisse venir.** Il a appris qu'une veilleuse qui s'arrête pour regarder ne frappe pas, et qu'une veilleuse qui passe ne vient pas : il ne s'envole presque plus pour elles, et se nourrit presque autant que si personne n'était là. De vrais oiseaux habitués aux passants font de même : ils laissent approcher de plus près. Dans le film, cela se voit : on l'observe jusqu'au bout et le carnet se remplit ; le profil, envolé à 208 pixels, ne le laisse pas faire.
+- **Il le paie** : celle qui s'approche au pas en tue 6 sur 118 (aucune avec le profil), et sur cette veilleuse-là sa note est un peu moins bonne que celle du profil. Contre celle qui court, il fait mieux : un envol de moins, une morte sur 121.
 - **Ce qu'il n'a pas appris** : il n'emploie jamais les trois intentions que le profil n'employait pas (guetter, s'écarter, fuir à la course). L'évolution est partie de l'imitation, qui ne les choisissait jamais, et ne les a pas trouvées.
-- **Le voir** : `outils/film.sh <dossier> -- --vitrine --lieu tireur --heure jour --duree 16 --cerveau evolue` (ou `profil`, `imite`) : un Babarot, la veilleuse qui s'approche au pas, le regarde de 140 pixels, puis lui court dessus ; la console dit ce qu'il fait.
+- **Le voir** : `outils/film.sh <dossier> -- --vitrine --lieu tireur --heure jour --duree 16 --cerveau evolue` (ou `profil`, `imite`) : un Babarot, la veilleuse qui s'approche au pas, le regarde de 140 pixels, puis lui court dessus ; la console dit ce qu'il fait. Avec le profil, il s'envole à 208 pixels dès 3 secondes, et encore à 203 pixels quand elle court ; avec le cerveau évolué, il se laisse regarder de 132 pixels pendant 7 secondes, et ne part qu'une fois, à 103 pixels, quand elle court.
 
 **Les limites :**
 
 - une seule lignée, et une bête seule : elle ne perçoit que la veilleuse, ni les chasseurs, ni les siennes ;
-- la note, les cinq veilleuses et leur part, les coûts, la portée de sa vue selon ce qu'elle fait sont posés à la main : le cerveau apprend ce que **cette** arène récompense. Une veilleuse qui s'arrête à 110 pixels pour frapper ensuite n'y existe pas ;
+- la note, les cinq veilleuses et leur part, les coûts, la portée de sa vue selon ce qu'elle fait sont posés à la main : le cerveau apprend ce que **cette** arène récompense. Une veilleuse qui s'arrête à 110 pixels pour frapper ensuite n'y existe pas. La première évolution a montré qu'il en exploite les failles : chaque règle de l'arène compte ;
 - dans l'arène, la veilleuse ne lance pas de galet, ne pose pas d'appât ni de collet, ne vient pas la nuit, et la bête n'y mange pas les plantes du lieu (sa nourriture est comptée à part) ;
-- l'imitation n'est pas parfaite : en jeu, le cerveau imité part un peu plus tard que son profil et vole un peu moins ;
+- l'imitation n'est pas parfaite : en jeu, le cerveau imité part un peu plus tard que son profil ;
 - le cerveau est le même pour toutes les bêtes de la lignée : rien n'en est appris pendant une partie, et il ne passe pas par l'évolution en direct ;
 - personne n'a encore joué contre lui une partie entière.
 

@@ -62,6 +62,8 @@ var observer := false             # (l'arène) elle ne décide rien : on relève
 var mange_t := 0.0
 var fuite_t := 0.0
 var vol_t := 0.0
+var envols := 0                  # combien de fois elle a pris son envol
+var _etat_avant := ""
 var guet_t := 0.0
 var ecart_t := 0.0
 var refuge_t := 0.0
@@ -209,6 +211,9 @@ func conduire(b, delta: float, dj: float) -> bool:
 		return false
 	t_int += delta
 	_pas -= delta
+	if _etat_avant == "envol" and b.etat != "envol":
+		# (elle vient de se poser : elle décide tout de suite, avant de repartir sur l'élan de son vol)
+		_pas = 0.0
 	if _pas <= 0.0:
 		_pas = PAS
 		var x := entrees(b, dj)
@@ -222,6 +227,13 @@ func conduire(b, delta: float, dj: float) -> bool:
 			intention = _ce_que_fait_le_profil(b)
 			if intention != avant:
 				t_int = 0.0
+		elif b.etat == "envol":
+			# (en l'air, elle finit son vol : elle se pose quand sa lignée se pose — scripts/profil.gd, _en_vol —, puis décide.
+			# Libre de se poser à tout instant, l'évolution la faisait s'envoler et se reposer sans arrêt.)
+			if intention != REFUGE:
+				intention = REFUGE
+				t_int = 0.0
+				_neuve = false
 		else:
 			var o := propager(w, n_in, n_h, n_out, x)
 			var mieux := 0
@@ -264,6 +276,8 @@ func _compter(b, delta: float) -> void:
 		fuite_t += delta
 	elif b.etat == "envol":
 		vol_t += delta
+		if _etat_avant != "envol":
+			envols += 1
 	elif b.etat == "refuge" or b.etat == "abritee" or b.etat == "fige":
 		refuge_t += delta
 	if intention == GUETTER:
@@ -272,6 +286,7 @@ func _compter(b, delta: float) -> void:
 		ecart_t += delta
 	if observer and alerte_d < 0.0 and (b.etat == "fuit" or b.etat == "envol" or b.etat == "refuge"):
 		alerte_d = b.position.distance_to(b.jeu.joueur.position)
+	_etat_avant = b.etat
 
 
 func _faire(b, delta: float, dj: float) -> void:
