@@ -106,6 +106,12 @@ func _lancer() -> void:
 				await _l_evolution_en_direct()
 			"comportement":
 				await _le_comportement_des_lignees()
+			"cerveau":
+				await _le_cerveau_des_lignees()
+			"arene-cerveau":
+				# (un essai, pas une vérification : -- --essai --seulement arene-cerveau <quoi> <lignée> … ; scripts/arene_cerveau.gd)
+				var i_ac := args_e.find("arene-cerveau")
+				await _l_arene_du_cerveau(Array(args_e.slice(i_ac + 1)))
 			"mesure-evolution":
 				# (une mesure, pas une vérification : -- --essai --seulement mesure-evolution [nuits] [chasseur] [graine])
 				var i_me := args_e.find("mesure-evolution")
@@ -663,6 +669,7 @@ func _lancer() -> void:
 	_le_monde_test()
 	await _l_evolution_en_direct()
 	await _le_comportement_des_lignees()
+	await _le_cerveau_des_lignees()
 	await _lieu_sans_bord()
 	await _la_flore()
 	await _la_repartition()
@@ -4939,6 +4946,119 @@ func _le_comportement_des_lignees() -> void:
 		buisson.queue_free()
 	vider.call()
 	D.epoque_test = etait_epoque
+
+
+# 7 quinquies. Le cerveau d'une lignée (scripts/cerveau.gd) : le jeu calcule comme l'outil qui l'a fait, il va à qui en a un,
+# et ce qu'il en fait dans l'arène (scripts/arene_cerveau.gd) : sans danger, elle vaque ; poursuivie, elle s'envole à temps
+func _le_cerveau_des_lignees() -> void:
+	print("7 quinquies. Le cerveau d'une lignée, dans le monde test")
+	var Cerveau := load("res://scripts/cerveau.gd")
+	var Arene := load("res://scripts/arene_cerveau.gd")
+	var D = jeu.donnees
+	var etait_epoque: int = D.epoque_test
+	var etait_actif: bool = Cerveau.actif
+	var etait_variante: String = Cerveau.variante
+	var texte := FileAccess.get_file_as_string("res://donnees/cerveaux.json")
+	var ce = JSON.parse_string(texte) if texte != "" else null
+	if typeof(ce) != TYPE_DICTIONARY or typeof(ce.get("lignees")) != TYPE_DICTIONARY or (ce["lignees"] as Dictionary).is_empty():
+		verif(false, "donnees/cerveaux.json porte au moins un cerveau de lignée")
+		return
+	# 1. le même calcul qu'outils/cerveau.js, sur l'entrée de contrôle de chaque réseau
+	var ecart := 0.0
+	var reseaux := 0
+	for id_ in ce["lignees"]:
+		for v in ce["lignees"][id_]:
+			var x: Dictionary = ce["lignees"][id_][v]
+			var o: PackedFloat32Array = Cerveau.propager(PackedFloat32Array(x["poids"]), int(x["n_in"]), int(x["n_h"]), int(x["n_out"]),
+				PackedFloat32Array(x["controle"]["x"]))
+			for i in o.size():
+				ecart = maxf(ecart, absf(o[i] - float(x["controle"]["o"][i])))
+			reseaux += 1
+	verif(reseaux > 0 and ecart < 1e-3, "le jeu calcule chaque cerveau comme l'outil qui l'a fait (%d réseaux ; écart le plus grand %.6f)" % [reseaux, ecart])
+	# 2. qui en a un : une bête de la lignée, oui ; éteint, non ; une autre lignée, non
+	D.epoque_test = 0
+	await jeu._commencer(D.TEST)
+	if jeu.evolution != null:
+		jeu.evolution.entre_elles = false
+	var jo = jeu.joueur
+	var vider := func() -> void:
+		for b in jeu.get_tree().get_nodes_in_group("betes"):
+			b.remove_from_group("betes")
+			b.queue_free()
+	vider.call()
+	var id0: String = str((ce["lignees"] as Dictionary).keys()[0])
+	var quelle := "evolue" if (ce["lignees"][id0] as Dictionary).has("evolue") else "imite"
+	var e0 = null
+	var autre = null
+	for e in jeu.faune["proies_jour"]:
+		if str(e["id"]) == id0:
+			e0 = e
+		elif autre == null and not (ce["lignees"] as Dictionary).has(str(e["id"])):
+			autre = e
+	if e0 == null:
+		verif(false, "la lignée %s, qui a un cerveau, est une proie de jour du monde test" % id0)
+		D.epoque_test = etait_epoque
+		return
+	Cerveau.actif = true
+	Cerveau.variante = quelle
+	var ici: Vector2 = jo.position + Vector2(900.0, 0.0)
+	var b1 = jeu._creer(e0, "proie", ici)
+	var b3 = jeu._creer(autre, "proie", ici + Vector2(0.0, 60.0)) if autre != null else null
+	# (à une époque passée, sa lignée n'avait pas ce corps : pas de cerveau)
+	D.epoque_test = 1
+	var b4 = jeu._creer(e0, "proie", ici + Vector2(0.0, 120.0))
+	D.epoque_test = 0
+	Cerveau.actif = false
+	var b2 = jeu._creer(e0, "proie", ici + Vector2(0.0, -60.0))
+	Cerveau.actif = etait_actif
+	Cerveau.variante = etait_variante
+	verif(b1.cerveau != null and b2.cerveau == null and b4.cerveau == null and (b3 == null or b3.cerveau == null),
+		"une bête de %s naît avec le cerveau de sa lignée (« %s ») ; éteint, sans ; à une époque passée, sans ; une lignée qui n'en a pas suit son profil" % [b1.nom, quelle])
+	vider.call()
+	if jeu.evolution != null:
+		for k in jeu.evolution.lignees:
+			jeu.evolution.lignees[k]["cohorte"] = []
+	# 3. dans l'arène : sans danger, elle se nourrit ; une veilleuse qui lui court dessus, elle s'envole et lui échappe
+	var ar = Arene.new(jeu)
+	ar.id = id0
+	ar.entree = e0
+	ar.origine = jo.position
+	var w := PackedFloat32Array(Cerveau.poids_de(id0, quelle)["poids"])
+	var seule: Dictionary = ar.epreuve(4242, "absente", w)
+	var vivantes := 0
+	var envolees := 0
+	for k in 6:
+		var r: Dictionary = ar.epreuve(5000 + k, "poursuite", w)
+		vivantes += 0 if r["morte"] else 1
+		envolees += 1 if float(r["vol"]) > 0.0 else 0
+	verif(float(seule["mange"]) > 30.0 and vivantes >= 5 and envolees >= 5,
+		"dans l'arène, son cerveau la nourrit quand rien ne la menace (%.0f s sur 40) ; poursuivie, elle s'envole (%d fois sur 6) et en réchappe (%d sur 6)" % [
+		float(seule["mange"]), envolees, vivantes])
+	if jeu.evolution != null:
+		jeu.evolution.entre_elles = true
+	D.epoque_test = etait_epoque
+
+
+# L'ARÈNE DU CERVEAU (scripts/arene_cerveau.gd) : chrono, relever, evoluer, comparer — un essai, pas une vérification
+func _l_arene_du_cerveau(a: Array) -> void:
+	var quoi := str(a[0]) if a.size() > 0 else "chrono"
+	var id_ := str(a[1]) if a.size() > 1 else "tireur-59-l4"
+	var ar = load("res://scripts/arene_cerveau.gd").new(jeu)
+	ar.veille = func() -> void: _dit_ms = Time.get_ticks_msec()
+	if not await ar.preparer(id_):
+		verif(false, "l'arène du cerveau : la lignée %s" % id_)
+		return
+	match quoi:
+		"chrono":
+			ar.chrono(int(a[2]) if a.size() > 2 else 10)
+		"trace":
+			ar.trace(int(a[2]) if a.size() > 2 else 20)
+		"relever":
+			ar.relever(int(a[2]), str(a[3]))
+		"evoluer":
+			ar.evoluer(str(a[2]), str(a[3]), int(a[4]) if a.size() > 4 else 1)
+		"comparer":
+			ar.comparer(int(a[2]) if a.size() > 2 else 200, str(a[3]) if a.size() > 3 else "")
 
 
 # UNE MESURE, pas une vérification (-- --essai --seulement mesure-evolution [nuits] [chasseur] [graine]) : ce que la chasse trie

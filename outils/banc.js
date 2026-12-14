@@ -149,6 +149,19 @@ if (fs.existsSync(path.join(JEU, 'donnees/tireur.json'))) {
   verif(!sansProfil.length && !bancales.length && suivies > 0 && memes >= 0.7 * suivies && new Set(jouees.map(t => t.plan.comportement.refuge)).size >= 3,
     `chaque créature porte un profil de conduite (${toutes.length} sur ${toutes.length}), qui tient debout (l'heure du jeu est la sienne, pas d'envol sans ailes, un brouteur ne chasse pas) ; d'une époque à la suivante, ${memes} lignées sur ${suivies} gardent leur refuge et leur quête ; ` +
     `aujourd'hui, chez les ${jouees.length} que le jeu joue : ${compte('refuge')} ; ${compte('quete')} ; ${compte('face')} ; ${compte('social')}` + (sansProfil.length ? ` ; sans profil : ${sansProfil.slice(0, 5).join(', ')}` : '') + (bancales.length ? ` ; bancales : ${bancales.slice(0, 5).join(', ')}` : ''));
+  // (les cerveaux des lignées : scripts/cerveau.gd, donnees/cerveaux.json, fait par outils/cerveau.js)
+  const ceF = path.join(JEU, 'donnees/cerveaux.json');
+  if (fs.existsSync(ceF)) {
+    const ce = JSON.parse(fs.readFileSync(ceF, 'utf8')), ids = new Set(tx.map(t => t.id)), jour = new Set(Fh.proies_jour.map(t => t.id));
+    const gdC = lire('scripts/cerveau.gd'), compter = nom => ((gdC.match(new RegExp('const ' + nom + ' := \\[([^\\]]*)\\]')) || [])[1] || '').split(',').filter(z => z.trim()).length;
+    const nIn = compter('ENTREES'), nOut = compter('INTENTIONS');
+    const L = Object.entries(ce.lignees || {});
+    const mauvais = L.filter(([id, v]) => !ids.has(id) || !jour.has(id) || !Object.keys(v).length || Object.entries(v).some(([k, w]) => !['imite', 'evolue'].includes(k) || w.n_in !== nIn || w.n_out !== nOut
+      || !Array.isArray(w.poids) || w.poids.length !== w.n_h * w.n_in + w.n_h + w.n_out * w.n_h + w.n_out || !w.poids.every(Number.isFinite) || !w.controle));
+    verif(L.length > 0 && nIn >= 10 && nOut >= 3 && !mauvais.length,
+      `les cerveaux de lignées (donnees/cerveaux.json) vont à des proies de jour du monde test, à la taille du réseau du jeu (${nIn} entrées, ${nOut} intentions) : ` +
+      L.map(([id, v]) => `${(tx.find(t => t.id === id) || {}).nom || id} (${Object.keys(v).join(', ')})`).join(' ; ') + (mauvais.length ? ` ; mauvais : ${mauvais.map(m => m[0]).join(', ')}` : ''));
+  }
 }
 
 console.log("4. L'application qu'on installe");

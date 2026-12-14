@@ -232,7 +232,7 @@ Chaque créature du monde test porte un **profil de conduite**, dans `plan.compo
 
 **Les limites :**
 
-- le profil est celui d'une **lignée** : toutes ses bêtes ont le même, et aucune n'a de cerveau à elle ;
+- le profil est celui d'une **lignée** : toutes ses bêtes ont le même ; une seule lignée a un cerveau, qui choisit ses intentions (plus bas) ;
 - l'hibernation, la migration et les réserves sont dans le profil, mais le jeu ne les joue pas ;
 - les chasseurs de nuit gardent la conduite du jeu (leur affût autour du feu) : seuls les chasseurs de jour suivent leur quête ;
 - en vol, les ailes restent repliées : la bête monte, ramène ses pattes, et son ombre reste au sol, sans battement d'ailes ;
@@ -294,6 +294,48 @@ Dans le monde test, et là seulement, huit traits de chaque population glissent 
 - au premier soir, les bêtes du monde test ont une méfiance de 0,25 : elles fuient d'un peu plus loin qu'avant cet essai (16 % en moyenne) ;
 - le réseau de physiologie des trois corps n'est pas dans Lisière : une population qui rapetisse ne reçoit pas le métabolisme ni la longévité de sa nouvelle taille ;
 - rien n'en est gardé d'une partie à l'autre, et rien n'en part vers Orvane.
+
+### Le cerveau d'une lignée (un essai, sur une seule lignée)
+
+Une lignée du monde test, le **Babarot sylvestre** (`tireur-59-l4` : 1,7 kg, de jour, solitaire, il cueille, il se réfugie en s'envolant), a un **cerveau** : un petit réseau de neurones, le même pour toutes ses bêtes, qui choisit quatre fois par seconde ce qu'elle a l'intention de faire. Le code du jeu l'exécute (marcher, s'envoler, se poser) : le cerveau choisit l'intention, pas les gestes. C'est `scripts/cerveau.gd` ; ses poids sont dans `donnees/cerveaux.json`. Les autres lignées, et le Babarot des époques passées (il y a 54 millions d'années, il grimpait aux arbres), suivent leur profil, comme avant.
+
+| | |
+| --- | --- |
+| **ses cinq intentions** | vaquer (sa vie ordinaire, et la seule où elle se nourrit) · guetter (la tête levée : elle voit 1,6 fois plus loin, mais ne mange pas) · s'écarter au pas · fuir en courant · gagner le refuge de sa lignée (pour lui, l'envol) |
+| **ce qu'elle perçoit** (20 entrées) | la veilleuse, si elle la voit (de combien loin dépend de ce qu'elle fait : la tête dans l'herbe, d'aussi loin que sa lignée fuit), sa distance, si elle approche et à quelle vitesse ; son refuge ; sa santé, sa faim, depuis quand tout est calme, la méfiance de sa population ; ce qu'elle faisait et depuis quand |
+| **le réseau** | 20 entrées → 32 neurones → une note par intention (837 poids) ; elle prend la meilleure |
+| **ses réflexes** | restent ceux du jeu : frappée, rattrapée, devant l'incendie, elle réagit comme avant |
+
+**Comment il a été fait.** Dans l'**arène** (`scripts/arene_cerveau.gd`) : le vrai jeu, sans écran, une bête seule, et une veilleuse scriptée qui, pendant 40 secondes, reste loin, passe à côté, s'approche au pas et la regarde sans jamais frapper, s'approche et frappe dès qu'elle la touche, ou s'approche puis lui court dessus. Une épreuve est notée : le temps passé à se nourrir, moins ce que coûtent la course (0,5 par seconde) et le vol (1 par seconde), moins 40 si elle meurt. L'arène est toujours le même lieu : une épreuve rejouée donne la même chose, au chiffre près.
+
+1. **Imiter.** 800 épreuves conduites par le profil seul donnent 107 200 décisions : ce qu'elle percevait, ce que le profil lui faisait faire. Le réseau apprend à faire de même (`outils/cerveau.js imiter`, 13 secondes) : 97 % de décisions justes sur celles qu'il n'a pas apprises. Un réseau qui recopie ce qu'elle faisait déjà a presque tout juste, sans jamais partir à temps : les changements d'intention comptent 25 fois plus.
+2. **Évoluer.** Ce cerveau imité part dans une stratégie d'évolution : à chaque génération, 16 variantes de ses poids jouent les mêmes dix épreuves, et ses poids vont du côté des meilleures. 200 générations, environ 25 minutes de calcul. La note cesse de monter vers la 80e.
+
+**Ce que ça donne**, sur 500 épreuves jamais jouées pendant l'évolution, plus 100 d'une veilleuse que l'arène ne montre jamais (`-- --essai --seulement arene-cerveau comparer tireur-59-l4 500`). La note moyenne, puis : la part des épreuves où elle s'envole, de combien loin (médiane), son temps en l'air, la part de celles qui en réchappent.
+
+| la veilleuse (épreuves) | profil seul | cerveau imité | cerveau évolué |
+| --- | --- | --- | --- |
+| reste loin (63) | 40,0 | 40,0 | 40,0 |
+| passe à côté, de 110 à 260 px (87) | 34,1 · 66 %, à 200 px | 35,4 · 64 %, à 193 px | **39,9** · 16 %, à 109 px |
+| la regarde, arrêtée à 110-200 px, sans frapper (111) | 13,0 · 95 %, 13,5 s en l'air | 16,1 · 90 %, 11,9 s | **40,0** · 2 % |
+| s'approche au pas et frappe (118) | 22,9 · à 191 px, 8,6 s · 100 % | 24,3 · à 186 px, 7,8 s · 100 % | **29,3** · à 102 px, 5,0 s · 100 % |
+| s'approche, puis lui court dessus (121) | 14,8 · à 189 px, 12,6 s · 100 % | 16,6 · à 175 px, 11,7 s · 100 % | **22,8** · à 107 px, 8,1 s · **99 %** |
+| **moyenne** (500) | 22,9 | 24,5 | **33,3** |
+| *hors arène* : lui court dessus dès le départ (100) | 21,0 · 9,5 s · 100 % | 19,2 · 10,4 s · 100 % | **26,5** · 6,6 s · 100 % |
+
+- **Le cerveau évolué laisse venir.** Il a appris qu'une veilleuse qui s'arrête pour regarder ne frappe pas, qu'une veilleuse qui passe ne vient pas, et qu'à pied on lui échappe encore en s'envolant à une centaine de pixels : il part deux fois moins loin que son profil, et se nourrit presque autant que si personne n'était là. De vrais oiseaux habitués aux passants font de même : ils laissent approcher de plus près.
+- **Il le paie un peu** : une bête morte sur 121 poursuites, contre aucune avec le profil.
+- **Ce qu'il n'a pas appris** : il n'emploie jamais les trois intentions que le profil n'employait pas (guetter, s'écarter, fuir à la course). L'évolution est partie de l'imitation, qui ne les choisissait jamais, et ne les a pas trouvées.
+- **Le voir** : `outils/film.sh <dossier> -- --vitrine --lieu tireur --heure jour --duree 16 --cerveau evolue` (ou `profil`, `imite`) : un Babarot, la veilleuse qui s'approche au pas, le regarde de 140 pixels, puis lui court dessus ; la console dit ce qu'il fait.
+
+**Les limites :**
+
+- une seule lignée, et une bête seule : elle ne perçoit que la veilleuse, ni les chasseurs, ni les siennes ;
+- la note, les cinq veilleuses et leur part, les coûts, la portée de sa vue selon ce qu'elle fait sont posés à la main : le cerveau apprend ce que **cette** arène récompense. Une veilleuse qui s'arrête à 110 pixels pour frapper ensuite n'y existe pas ;
+- dans l'arène, la veilleuse ne lance pas de galet, ne pose pas d'appât ni de collet, ne vient pas la nuit, et la bête n'y mange pas les plantes du lieu (sa nourriture est comptée à part) ;
+- l'imitation n'est pas parfaite : en jeu, le cerveau imité part un peu plus tard que son profil et vole un peu moins ;
+- le cerveau est le même pour toutes les bêtes de la lignée : rien n'en est appris pendant une partie, et il ne passe pas par l'évolution en direct ;
+- personne n'a encore joué contre lui une partie entière.
 
 `outils/secours.js`, qui refait la copie gardée du monde d'Orvane, laisse `donnees/tireur.json` en place.
 
@@ -372,6 +414,9 @@ outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu foret -
 outils/godot.sh --path . -- --betes --lieu foret            # la vitrine du bestiaire : toutes les bêtes d'un lieu, dans le vrai jeu (--heure nuit, --image, --figees)
 outils/godot.sh --path . -- --tireur                        # proposer aussi le monde test du tireur à l'écran-titre (ses créatures ne viennent pas d'Orvane : rien n'est gardé ni envoyé)
 outils/film.sh /tmp/refuges -- --vitrine --lieu tireur --heure jour --refuges   # filmer une bête par refuge du profil de conduite (terrier, arbre, couvert, figée, envol, harde)
+outils/film.sh /tmp/cerveau -- --vitrine --lieu tireur --heure jour --duree 16 --cerveau evolue   # filmer le Babarot et son cerveau (ou : profil, imite)
+outils/godot.sh --headless --path . -- --essai --seulement arene-cerveau comparer tireur-59-l4 500   # l'arène du cerveau : le profil, l'imité, l'évolué (aussi : relever, evoluer, trace, chrono)
+node outils/cerveau.js imiter <relevé.json> <imite.json>   # apprendre à imiter le profil ; ranger <lignée> <imite|evolue> <poids> : dans donnees/cerveaux.json
 ```
 
 La vitrine (`scripts/vitrine.gd`) met en scène une partie à une heure choisie (`--heure jour|soir|nuit|aube`, `--duree`, `--lieu`, `--mobile` ; `--cueillette` : elle cueille fleurs et champignons ; `--fruits` : elle cueille les fruits des arbres, les épis, le lichen, les cactus ; `--planche arbres|sol|geste|secouer`, avec `--gros` : la cueillette nourricière posée en planche, de près (« secouer » : un palmier trop haut pour son bras, dont elle secoue le fût) ; `--planche flore --lieu marais` : tout l'herbier d'un biome en planche, chaque plante à sa taille, la veilleuse pour l'échelle, la planche d'Orvane à côté de chacune, son nom, sa forme, sa hauteur et ses caractères dessous — `--strate arbre,buisson,sol,eau,champignon`, `--formes cactus,agave`, `--fois 3` (trois individus), `--etat entame,cueilli,neige,feu,roussi,calcine,souche,printemps,hiver`, `--toutes` (toutes les formes que Lisière dessine), `--sans-orvane`, `--sur-le-sol`) : le feu, des bêtes de chaque sorte, la veilleuse qui attend, marche, coupe, chasse, cueille, prend une torche, a peur et se fait mordre. Avec `--temps pluie|orage|crue|neige|brouillard|canicule|tourmente|cendres|sable|incendie`, elle montre le temps qu'il fait : la veilleuse va là où ça se passe (sous un arbre, dans l'eau, près de l'arbre que la foudre frappe, contre les flammes) ; `--image <chemin> --a 0.3,0.6,0.9` en garde des images. Avec `--pres fondriere|faille|fumerolle|mare|obsidienne|tourbe|bois_flotte|carcasse|dune` (et `--lieu marais|volcan|banquise|desert`), elle se tient près de la plus proche de ces choses du pays. La répartition de la flore : `--recense` (le recensement, puis on s'en va), `--graine 7` (le même lieu d'une fois à l'autre), `--recul 0.55` et `--depuis x,y` valent aussi pour un lieu fermé, `--vers roseau` la pose près d'une plante de cette forme. L'artisanat des plantes : `--page sac|etabli --artisanat` (la fibre longue, le filin, les aromates, leur baume, un grand filet, une longe de filin dans le sac), `--pose filet_filin --etat prise`, `--pose piquet --aupres piquet --compagne longe,piquet,affolee` (sa bête se débat au bout de sa longe de filin), `--botanique encens,onguent,parfum` (la fumée bleue sur le feu, le baume qui agit, l'odeur qui monte d'elle), `--pont-ici` (un pont lié de filin à côté d'un pont de fibres), `--ouvert --depuis 20420,-11060 --pont --filin` ; `--loupe 2` regarde deux fois plus près. La faim de la Noire : `--noire 5` (la dixième nuit, elle en chemin), `--noire saccage --pose tente,epouvantail,filet --duree 30` (le feu bas, le camp dans le noir : elle y va, flaire, met en pièces ; avec `--pose piquet --compagne longe,piquet`, elle prend la bête), `--noire crepuscule --heure soir` (son appel dans le jour qui baisse, elle à la lisière avant la nuit), `--pose tente,hamac,recuperateur,filet,filet_filin,epouvantail,mangeoire,carre --etat saccage` (les épaves ; `gauche` : elle tirait de l'autre côté ; `mordu` : dans sa gueule), `--pose piquet --etat rompue` (le bout de longe qu'elle a laissé), `--noire 5 --carnet --tout --bas` (ce que le carnet en garde). La fin de la Noire : `--noire collet` (la nuit, elle flaire un collet qui sent la main, renâcle, s'en détourne), `--noire prise` (le nœud serré, ses élans au bout du filin ; `--frappe` : la veilleuse frappe jusqu'à la cicatrice ; `--dedans` : elle se fait mordre ; `--torche` ; de jour aussi, pour la regarder), `--noire cicatrices 2` (de jour, à deux pas, puis elle s'en va en boitant), `--noire part` (l'aube de son départ, sa piste, puis la page ; `--page depart`, `--aupres couche`, `--carnet`), `--pose collet,collet,collet,couche --etat planche` (le collet tendu, serré, rompu, et sa couche). `outils/film.sh` la filme avec un vrai rendu, sous un écran virtuel.
