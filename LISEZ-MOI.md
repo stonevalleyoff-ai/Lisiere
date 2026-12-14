@@ -295,7 +295,9 @@ Dans le monde test, et là seulement, huit traits de chaque population glissent 
 - le réseau de physiologie des trois corps n'est pas dans Lisière : une population qui rapetisse ne reçoit pas le métabolisme ni la longévité de sa nouvelle taille ;
 - rien n'en est gardé d'une partie à l'autre, et rien n'en part vers Orvane.
 
-### Le cerveau d'une lignée (un essai, sur une seule lignée)
+### Le cerveau d'une lignée (le premier essai, sur une seule lignée)
+
+*Ce premier essai a été refait pour toutes les proies (la section suivante) : le cerveau du Babarot a changé, et les chiffres ci-dessous sont ceux de l'essai, où une mort ne coûtait que 40.*
 
 Une lignée du monde test, le **Babarot sylvestre** (`tireur-59-l4` : 1,7 kg, de jour, solitaire, il cueille, il se réfugie en s'envolant), a un **cerveau** : un petit réseau de neurones, le même pour toutes ses bêtes, qui choisit quatre fois par seconde ce qu'elle a l'intention de faire. Le code du jeu l'exécute (marcher, s'envoler, se poser) : le cerveau choisit l'intention, pas les gestes. C'est `scripts/cerveau.gd` ; ses poids sont dans `donnees/cerveaux.json`. Les autres lignées, et le Babarot des époques passées (il y a 54 millions d'années, il grimpait aux arbres), suivent leur profil, comme avant.
 
@@ -339,6 +341,53 @@ Une lignée du monde test, le **Babarot sylvestre** (`tireur-59-l4` : 1,7 kg, de
 - l'imitation n'est pas parfaite : en jeu, le cerveau imité part un peu plus tard que son profil ;
 - le cerveau est le même pour toutes les bêtes de la lignée : rien n'en est appris pendant une partie, et il ne passe pas par l'évolution en direct ;
 - personne n'a encore joué contre lui une partie entière.
+
+### Les cerveaux de toutes les proies, à chaque époque
+
+Chaque proie du monde test a un cerveau entraîné, à chacune des quatre époques : **63 lignées** (11 il y a 54 millions d'années, 14 il y a 36, 18 il y a 18, 20 aujourd'hui), avec le même réseau et la même arène que le premier essai. Un cerveau ne conduit sa lignée que s'il fait mieux que son profil **sans y perdre en prudence** ; sinon, la lignée suit son profil, comme avant. **21 cerveaux sur 63 jouent** : 6 aujourd'hui, 6 il y a 18 millions d'années, 7 il y a 36, 2 il y a 54. Les **chasseurs** (21 lignées) gardent leur conduite : leur cerveau demanderait une autre arène, où c'est la bête qui poursuit.
+
+**Comment ils sont faits** (`node outils/cerveaux.js <dossier de travail>`, environ 2 h 30 ici). Époque par époque, de la plus ancienne, quatre jeux à la fois :
+
+1. **D'où part une lignée.** Du cerveau qu'elle avait à l'époque d'avant, sinon de celui de son ancêtre le plus proche qui en avait un, **s'il joue et s'il avait le même refuge**. Sinon, de l'imitation de son propre profil (300 épreuves relevées).
+2. **L'évolution** : 60 générations depuis l'imitation, 25 depuis un cerveau hérité.
+3. **Le départ ou l'évolué** : on garde le meilleur, sur 200 épreuves à part. L'évolution, brève et bruitée, peut défaire ce qu'un cerveau hérité savait : c'est arrivé pour 20 lignées sur 63.
+4. **La comparaison** avec le profil, sur 200 épreuves jamais jouées, plus 40 d'une veilleuse qui lui court dessus dès le départ (« la charge », que l'évolution ne voit jamais).
+5. **La règle** (`joueVraiment`) : le cerveau joue si sa note dépasse celle du profil ; s'il ne perd pas plus de 3 points de survivantes en tout, ni plus de 5 dans l'une des trois attaques (approche, poursuite, charge) ; et s'il réagit (fuit, gagne son refuge) dans au moins la moitié des attaques.
+
+On peut l'arrêter et le relancer : une lignée faite est passée, une évolution reprend à sa dernière génération. `--rejuger` réapplique la règle aux comparaisons faites, sans rien entraîner.
+
+**Ce que l'entraînement a corrigé en route :**
+
+- **Une mort ne coûtait pas assez.** À 40, le prix d'une épreuve passée à manger, les cerveaux apprenaient à **ignorer le danger**. Le Rapire poursuivi s'en sortait une fois sur deux avec son profil, jamais avec son cerveau. Les bêtes du couvert ne réagissaient plus du tout, la veilleuse à côté. Les 11 cerveaux de la première époque faisaient mieux que leur profil ; 2 seulement passent la règle. Une mort coûte maintenant 120.
+- **Hériter d'un autre refuge.** 14 lignées sur les 51 qui pouvaient hériter n'avaient pas le refuge de leur ancêtre. Le Vezanot s'envole, et descend du Norvoras, qui se cache. Avec le cerveau hérité, il perdait une bête sur cinq ; reparti de l'imitation, aucune, et sa note passe de 15,1 (son profil) à 28,4.
+- **Hériter d'un cerveau écarté.** Le Norain héritait d'un cerveau qui ignorait le danger : 57 % de survivantes, contre 71 % avec son profil. Reparti de l'imitation, il en a 82 %.
+- **Laisser approcher, puis mourir à la charge.** Avant que la charge compte dans la règle, 9 des 30 cerveaux gardés y survivaient moins que leur profil, jusqu'à 20 points de moins : ils avaient appris à laisser venir. Le Moraras, qui gagne son terrier, en réchappait 65 % des fois au lieu de 85 %.
+
+**Ce que ça donne, par refuge** (la note moyenne de toutes les lignées, profil → cerveau évolué, puis combien jouent) :
+
+| refuge (lignées) | note | survivantes | jouent |
+| --- | --- | --- | --- |
+| envol (9) | 16,5 → 27,8 | 100 → 100 % | 8 |
+| course (19) | 14,0 → 15,9 | 94 → 92 % | 6 |
+| défense (2) | −28,1 → 4,3 | 57 → 78 % | 2 |
+| couvert (24) | −27,9 → −14,9 | 59 → 64 % | 4 |
+| arbre (5) | 0,6 → 1,2 | 82 → 80 % | 1 |
+| terrier (3) | 15,4 → 21,2 | 98 → 97 % | 0 |
+| eau (1) | −26,8 → −23,5 | 57 → 57 % | 0 |
+
+- **Ce qu'ils ont appris, le plus souvent : laisser approcher qui ne frappe pas.** Le Babarot (il s'envole ; le même cerveau d'il y a 36 millions d'années à aujourd'hui) part à 100 pixels au lieu de 195. Regardé sans être frappé, il se nourrit presque autant que seul (40 au lieu de 4). Et il réchappe de toutes les attaques, la charge comprise : le cerveau du premier essai en perdait 6 sur 118 à l'approche lente.
+- **Le Norvoras**, une bête de couvert, **s'enfuit au lieu de se cacher** quand on s'approche au pas pour la frapper : il en réchappe à chaque fois, jamais avec son profil. Ce cerveau se transmet d'époque en époque, de 54 millions d'années à aujourd'hui.
+- **Le Lure**, qui tient tête : son profil ne fuyait jamais et mourait à chaque attaque. Son cerveau fuit l'approche lente (97 % en réchappent).
+- **Un cerveau passe d'une branche à l'autre.** Le Riras d'il y a 18 millions d'années n'avait pas de cerveau qui joue à l'époque d'avant : il part de celui du Vezanot, un ancêtre qui s'envolait aussi (16,7 → 29,9, aucune morte).
+
+**Les limites :**
+
+- **Le couvert et l'eau** : dans l'arène, la veilleuse sait toujours où est la bête, et frappe une bête cachée comme une autre. Se cacher n'y sert à rien : attaquées, ces bêtes meurent presque toutes, quoi qu'elles fassent, et l'évolution apprend à leur faire ignorer le danger. 21 de ces 25 lignées gardent leur profil. L'arène ne mesure pas ce que rapporte une cachette : que la veilleuse ne la voie pas.
+- **L'évolution trouve peu.** Avec une mort qui coûte cher, le profil est dur à battre. Les cerveaux qui jouent laissent surtout approcher et mangent plus. Guetter et s'écarter ne servent presque jamais : une douzaine de secondes en tout, sur plus de 15 000 épreuves.
+- **La charge n'est plus un examen neutre** : elle compte dans la règle. Elle n'entre toujours pas dans l'évolution.
+- **Tout est posé à la main** : la note, le prix d'une mort, les cinq veilleuses, les seuils de la règle (3 et 5 points, la moitié des attaques), les nombres de générations.
+- Chaque cerveau est jugé une seule fois, sur 240 épreuves : à 5 points près, une lignée peut passer la règle ou non selon les épreuves tirées.
+- Comme dans le premier essai : une bête seule face à la veilleuse, sans chasseurs ni les siennes ; ni galets, ni nuit dans l'arène. Personne n'a encore joué contre eux une partie entière, et l'export web n'est pas essayé.
 
 `outils/secours.js`, qui refait la copie gardée du monde d'Orvane, laisse `donnees/tireur.json` en place.
 

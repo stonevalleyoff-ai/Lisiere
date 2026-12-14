@@ -149,18 +149,26 @@ if (fs.existsSync(path.join(JEU, 'donnees/tireur.json'))) {
   verif(!sansProfil.length && !bancales.length && suivies > 0 && memes >= 0.7 * suivies && new Set(jouees.map(t => t.plan.comportement.refuge)).size >= 3,
     `chaque créature porte un profil de conduite (${toutes.length} sur ${toutes.length}), qui tient debout (l'heure du jeu est la sienne, pas d'envol sans ailes, un brouteur ne chasse pas) ; d'une époque à la suivante, ${memes} lignées sur ${suivies} gardent leur refuge et leur quête ; ` +
     `aujourd'hui, chez les ${jouees.length} que le jeu joue : ${compte('refuge')} ; ${compte('quete')} ; ${compte('face')} ; ${compte('social')}` + (sansProfil.length ? ` ; sans profil : ${sansProfil.slice(0, 5).join(', ')}` : '') + (bancales.length ? ` ; bancales : ${bancales.slice(0, 5).join(', ')}` : ''));
-  // (les cerveaux des lignées : scripts/cerveau.gd, donnees/cerveaux.json, fait par outils/cerveau.js)
+  // (les cerveaux des lignées : scripts/cerveau.gd, donnees/cerveaux.json, faits par outils/cerveaux.js) : un par proie (de jour ou
+  // de nuit) et par époque, sous la clé « lignée@il y a » ; chacun avec son cerveau évolué, et sa note dans l'arène
   const ceF = path.join(JEU, 'donnees/cerveaux.json');
   if (fs.existsSync(ceF)) {
-    const ce = JSON.parse(fs.readFileSync(ceF, 'utf8')), ids = new Set(tx.map(t => t.id)), jour = new Set(Fh.proies_jour.map(t => t.id));
+    const ce = JSON.parse(fs.readFileSync(ceF, 'utf8'));
+    const proiesDe = (txs) => faune({ taxons: txs.map(t => ({ ...t, plan: { ...t.plan, activite: 'crepusculaire' } })) }, 'tireur').proies_jour;
+    const attendues = new Map();
+    for (const e of EP) for (const t of proiesDe(e.tx)) attendues.set(`${t.id}@${e.a}`, t);
     const gdC = lire('scripts/cerveau.gd'), compter = nom => ((gdC.match(new RegExp('const ' + nom + ' := \\[([^\\]]*)\\]')) || [])[1] || '').split(',').filter(z => z.trim()).length;
     const nIn = compter('ENTREES'), nOut = compter('INTENTIONS');
     const L = Object.entries(ce.lignees || {});
-    const mauvais = L.filter(([id, v]) => !ids.has(id) || !jour.has(id) || !Object.keys(v).length || Object.entries(v).some(([k, w]) => !['imite', 'evolue'].includes(k) || w.n_in !== nIn || w.n_out !== nOut
+    const mauvais = L.filter(([k, v]) => !attendues.has(k) || !v.evolue || Object.entries(v).some(([q, w]) => !['imite', 'herite', 'evolue'].includes(q) || w.n_in !== nIn || w.n_out !== nOut
       || !Array.isArray(w.poids) || w.poids.length !== w.n_h * w.n_in + w.n_h + w.n_out * w.n_h + w.n_out || !w.poids.every(Number.isFinite) || !w.controle));
-    verif(L.length > 0 && nIn >= 10 && nOut >= 3 && !mauvais.length,
-      `les cerveaux de lignées (donnees/cerveaux.json) vont à des proies de jour du monde test, à la taille du réseau du jeu (${nIn} entrées, ${nOut} intentions) : ` +
-      L.map(([id, v]) => `${(tx.find(t => t.id === id) || {}).nom || id} (${Object.keys(v).join(', ')})`).join(' ; ') + (mauvais.length ? ` ; mauvais : ${mauvais.map(m => m[0]).join(', ')}` : ''));
+    const manquent = [...attendues.keys()].filter(k => !ce.lignees[k]);
+    const jouent = L.filter(([, v]) => v.evolue && v.evolue.joue !== false).length;
+    const herites = L.filter(([, v]) => v.herite).length;
+    verif(L.length > 0 && nIn >= 10 && nOut >= 3 && !mauvais.length && !manquent.length,
+      `chaque proie du monde test, à chaque époque, a son cerveau (donnees/cerveaux.json : ${L.length} sur ${attendues.size}, à la taille du réseau du jeu — ${nIn} entrées, ${nOut} intentions) ; ` +
+      `${herites} partent du cerveau de leur lignée ou de leurs ancêtres à l'époque d'avant ; ${jouent} font mieux que le profil dans l'arène, et le jeu les leur donne` +
+      (mauvais.length ? ` ; mauvais : ${mauvais.slice(0, 5).map(m => m[0]).join(', ')}` : '') + (manquent.length ? ` ; sans cerveau : ${manquent.slice(0, 5).join(', ')}${manquent.length > 5 ? '…' : ''}` : ''));
   }
 }
 

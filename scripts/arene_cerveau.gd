@@ -20,17 +20,26 @@ extends RefCounted
 #   LA NOTE D'UNE ÉPREUVE (ce que la sélection garde) : le temps passé à se nourrir — vaquer, au repos ou en marche —, moins
 #   0,5 par seconde de course, 1 par seconde de vol et 3 par envol (ce que ça coûte : le départ est la part la plus chère d'un
 #   vol ; sans lui, et sans le vol qu'elle finit — scripts/cerveau.gd —, l'évolution la faisait s'envoler et se reposer sans
-#   arrêt), moins 40 si elle meurt (et elle ne mange plus). Ces poids sont posés à la main.
+#   arrêt), moins 120 si elle meurt (et elle ne mange plus ; à 40, le prix d'une épreuve passée à manger, les cerveaux
+#   apprenaient à ignorer le danger). Ces poids sont posés à la main.
+#
+#   UNE LIGNÉE, c'est une lignée à une époque : « tireur-59-l4@18 » (le Babarot il y a 18 millions d'années ; sans « @ » :
+#   aujourd'hui). Une proie de jour ou de nuit : l'arène est à midi pour toutes — rien, dans la conduite d'une proie
+#   (scripts/bete.gd, scripts/profil.gd), ne dépend de l'heure.
 #
 #   CE QU'ELLE FAIT (quoi)
+#     lister <fichier>                          les proies du monde test, époque par époque (la plus ancienne d'abord), avec
+#                                               leur ascendance : de quoi les faire toutes (outils/cerveaux.js)
 #     chrono <lignée> [n]                       le temps d'une épreuve
 #     trace <lignée> [n]                        une ligne par épreuve (deux fois de suite : la même chose, au chiffre près)
 #     relever <lignée> <n> <fichier>            n épreuves conduites par le profil seul : ce qu'elle perçoit et ce qu'elle fait,
 #                                               en intentions (de quoi imiter : outils/cerveau.js), et ses notes
 #     evoluer <lignée> <départ> <point> <g>     g générations d'une stratégie d'évolution (OpenAI-ES, paires opposées, rangs
 #                                               centrés, Adam) partant des poids <départ> ; reprend où <point> s'est arrêté
-#     comparer <lignée> <n> [fichier]           le profil seul, le cerveau imité, le cerveau évolué (donnees/cerveaux.json) sur
-#                                               les mêmes n épreuves, jamais vues pendant l'évolution, veilleuse par veilleuse
+#     comparer <lignée> <n> [fichier]           le profil seul, le cerveau de départ (imité ou hérité), le cerveau évolué
+#                                               (donnees/cerveaux.json) sur les mêmes n épreuves, jamais vues pendant
+#                                               l'évolution, veilleuse par veilleuse ; [graine] : d'autres épreuves (celles
+#                                               où outils/cerveaux.js choisit entre le départ et l'évolué)
 #     filmer : scripts/vitrine.gd --cerveau
 
 const Cerveau := preload("res://scripts/cerveau.gd")
@@ -41,7 +50,7 @@ const PARTS := [0.15, 0.20, 0.20, 0.20, 0.25]
 const LOT := ["absente", "passe", "passe", "observe", "observe", "approche", "approche", "poursuite", "poursuite", "poursuite"]
 const DUREE := 40.0
 const DT := 0.05
-const MORT := 40.0
+const MORT := 120.0
 const COUT_COURSE := 0.5
 const COUT_VOL := 1.0
 const COUT_ENVOL := 3.0
@@ -52,11 +61,13 @@ const SIGMA := 0.05
 const PAS_ADAM := 0.02
 const DECLIN := 0.002
 const GRAINE_TEST := 900000        # les épreuves de comparer : jamais jouées pendant l'évolution
+const GRAINE_CHOIX := 1300000      # celles où l'on choisit entre le départ et l'évolué : ni les unes ni les autres
 const GRAINE_LIEU := 20261214
 
 var jeu
 var entree: Dictionary = {}
 var id := ""
+var epoque := 0                    # il y a combien de millions d'années
 var origine := Vector2.ZERO
 var veille := Callable()           # (l'essai : qu'on le sache vivant pendant un long calcul, scripts/essai.gd, _garder)
 
@@ -65,20 +76,21 @@ func _init(jeu_) -> void:
 	jeu = jeu_
 
 
-# le monde test, aujourd'hui, à midi ; plus une bête : on la fera naître à chaque épreuve
-func preparer(id_: String) -> bool:
-	id = id_
+# le monde test, à l'époque de la lignée, à midi ; plus une bête : on la fera naître à chaque épreuve
+func preparer(cle_: String) -> bool:
+	id = cle_.get_slice("@", 0)
+	epoque = int(cle_.get_slice("@", 1)) if cle_.contains("@") else 0
 	var D = jeu.donnees
-	D.epoque_test = 0
+	D.epoque_test = epoque
 	Cerveau.variante = ""
 	# (toujours le même lieu : la graine de la partie vient du hasard du jeu, qu'on fixe — scripts/principal.gd, _nouvelle_partie)
 	seed(GRAINE_LIEU)
 	await jeu._commencer(D.TEST)
-	for e in jeu.faune["proies_jour"]:
-		if str(e["id"]) == id:
+	for e in jeu.faune["proies_jour"] + jeu.faune["proies_nuit"]:
+		if str(e["id"]) == id and entree.is_empty():
 			entree = e
 	if entree.is_empty():
-		print("  ✗ la lignée %s n'est pas une proie de jour du monde test" % id)
+		print("  ✗ la lignée %s n'est pas une proie du monde test il y a %d millions d'années" % [id, epoque])
 		return false
 	_vider()
 	origine = jeu.joueur.position
@@ -404,23 +416,23 @@ func evoluer(depart: String, point: String, generations: int) -> void:
 
 
 # --- comparer : le profil, l'imité, l'évolué, sur des épreuves jamais vues ---
-func comparer(n: int, fichier: String) -> void:
+func comparer(n: int, fichier: String, base: int = GRAINE_TEST) -> void:
 	var qui := [["profil seul", PackedFloat32Array()]]
-	for variante in ["imite", "evolue"]:
-		var x: Dictionary = Cerveau.poids_de(id, variante)
+	for variante in ["imite", "herite", "evolue"]:
+		var x: Dictionary = Cerveau.poids_de(Cerveau.cle(id, epoque), variante)
 		if not x.is_empty():
-			qui.append(["cerveau " + ("imité" if variante == "imite" else "évolué"), PackedFloat32Array(x["poids"])])
+			qui.append(["cerveau " + {"imite": "imité", "herite": "hérité", "evolue": "évolué"}[variante], PackedFloat32Array(x["poids"])])
 	var res := {}
 	for q in qui:
 		var notes := {}
 		for k in n:
-			var g := GRAINE_TEST + k
+			var g := base + k
 			_cumuler(notes, epreuve(g, scenario_de(g), q[1]))
 		var toutes := _imprimer(q[0], notes)
 		# (à part : la veilleuse qui charge dès le départ, jamais vue pendant l'évolution ; pas dans la moyenne)
 		var hors := {}
 		for k in maxi(1, n / 5):
-			_cumuler(hors, epreuve(GRAINE_TEST + 50000 + k, "charge", q[1]))
+			_cumuler(hors, epreuve(base + 50000 + k, "charge", q[1]))
 		var x: Dictionary = hors["charge"]
 		var nn := float(x["n"])
 		print("    hors arène : charge %d épreuves, note %.1f, vivantes %d%%, vol %.1f s" % [int(nn), float(x["note"]) / nn,
@@ -429,5 +441,34 @@ func comparer(n: int, fichier: String) -> void:
 		res[q[0]] = {"veilleuses": notes, "moyenne": toutes["moyenne"]}
 	if fichier != "":
 		var f := FileAccess.open(fichier, FileAccess.WRITE)
-		f.store_string(JSON.stringify({"lignee": id, "epreuves": n, "resultats": res}))
+		f.store_string(JSON.stringify({"lignee": Cerveau.cle(id, epoque), "epreuves": n, "resultats": res}))
 		f.close()
+
+
+# --- lister : les proies du monde test, époque par époque, la plus ancienne d'abord ---
+# [{ cle, id, il_y_a, nom, parent, ancetres (du plus ancien au plus proche), refuge, activite, masse }]
+static func lister(jeu_, fichier: String) -> void:
+	var D = jeu_.donnees
+	var eps: Array = D.epoques_test()
+	eps.sort_custom(func(a, b): return int(a["il_y_a"]) > int(b["il_y_a"]))
+	var out := []
+	for ep in eps:
+		var a := int(ep["il_y_a"])
+		var F: Dictionary = D.faune(D.instantane_test(a), D.TEST)
+		var vus := {}
+		for e in F["proies_jour"] + F["proies_nuit"]:
+			var idl := str(e["id"])
+			if vus.has(idl):
+				continue
+			vus[idl] = true
+			var t: Dictionary = e["lignee"]
+			var x = t.get("plan", {}).get("corps", {}).get("tireur", {})
+			if typeof(x) != TYPE_DICTIONARY:
+				x = {}
+			out.append({"cle": Cerveau.cle(idl, a), "id": idl, "il_y_a": a, "nom": str(e["nom"]), "parent": str(x.get("parent", "")),
+				"ancetres": (x.get("ancetres", []) as Array).map(func(z): return str(z.get("id", ""))),
+				"refuge": str(t.get("plan", {}).get("comportement", {}).get("refuge", "")), "activite": str(e["activite"]), "masse": float(e["masse"])})
+	var f := FileAccess.open(fichier, FileAccess.WRITE)
+	f.store_string(JSON.stringify(out, " "))
+	f.close()
+	print("Les proies du monde test : %d, sur %d époques → %s" % [out.size(), eps.size(), fichier])

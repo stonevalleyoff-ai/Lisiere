@@ -11,7 +11,8 @@
 //     sortie pour le même relevé.
 //   node outils/cerveau.js ranger <lignée> <variante> <poids.json> [cerveaux.json]
 //     Range des poids (ceux d'imiter ; ou le point d'une évolution : son « theta ») dans donnees/cerveaux.json, sous
-//     lignees.<lignée>.<variante> (« imite », « evolue »).
+//     lignees.<lignée>.<variante> (« imite », « herite », « evolue ») ; la lignée, c'est sa clé « lignée@il y a ».
+//   outils/cerveaux.js s'en sert (require) pour les faire toutes.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -150,20 +151,20 @@ function imiter(releve, sortie, epoques) {
   const sortieJ = {
     lignee: d.lignee, n_in: nIn, n_h: N_H, n_out: nOut, entrees: d.entrees, intentions: d.intentions,
     poids: Array.from(w, (z) => Math.round(z * 1e6) / 1e6),
-    imitation: { decisions: lignes.length, justes_appris: +ja.justes.toFixed(4), justes_jugees: +jt.justes.toFixed(4), changements_justes: +jt.changes.toFixed(4) },
+    imitation: { decisions: lignes.length, justes_appris: +ja.justes.toFixed(4), justes_jugees: +jt.justes.toFixed(4), changements_justes: jt.changes === null ? null : +jt.changes.toFixed(4) },
   };
   fs.writeFileSync(sortie, JSON.stringify(sortieJ));
   console.log(`→ ${sortie}`);
 }
 
-function ranger(lignee, variante, fichier, cible) {
-  const x = JSON.parse(fs.readFileSync(fichier, 'utf8'));
+function ranger(lignee, variante, fichier, cible, plus) {
+  const x = typeof fichier === 'string' ? JSON.parse(fs.readFileSync(fichier, 'utf8')) : fichier;
   const poids = x.poids || x.theta;
   if (!Array.isArray(poids)) throw new Error('pas de poids dans ' + fichier);
   const nIn = x.n_in || 20, nH = x.n_h || N_H, nOut = x.n_out || 5;
   if (poids.length !== nH * nIn + nH + nOut * nH + nOut) throw new Error('taille des poids : ' + poids.length);
   const c = fs.existsSync(cible) ? JSON.parse(fs.readFileSync(cible, 'utf8')) : {};
-  c.note = c.note || "Les cerveaux des lignées du monde test (scripts/cerveau.gd) : « imite » imite la conduite du profil, « evolue » en descend, trié par la survie dans l'arène (scripts/arene_cerveau.gd). Fait par outils/cerveau.js.";
+  c.note = "Les cerveaux des lignées du monde test (scripts/cerveau.gd), par lignée et par époque (« lignée@il y a », en millions d'années) : « imite » imite la conduite du profil, « herite » est le cerveau de sa lignée ou de celle dont elle descend à l'époque d'avant, « evolue » descend de l'un ou de l'autre, trié par la survie dans l'arène (scripts/arene_cerveau.gd). Faits par outils/cerveaux.js.";
   c.lignees = c.lignees || {};
   c.lignees[lignee] = c.lignees[lignee] || {};
   const e = { n_in: nIn, n_h: nH, n_out: nOut, poids: poids.map((z) => Math.round(z * 1e6) / 1e6) };
@@ -172,16 +173,23 @@ function ranger(lignee, variante, fichier, cible) {
   e.controle = { x: x0, o: Array.from(propager(e.poids, nIn, nH, nOut, x0, new Float64Array(nH)), (z) => Math.round(z * 1e6) / 1e6) };
   if (x.imitation) e.imitation = x.imitation;
   if (x.gen !== undefined) e.generations = x.gen;
+  Object.assign(e, plus || {});
   c.lignees[lignee][variante] = e;
-  fs.writeFileSync(cible, JSON.stringify(c, null, 1) + '\n');
+  // (écrit à côté, puis renommé : un jeu qui le lit pendant ce temps lit l'ancien ou le nouveau, jamais un fichier à moitié écrit)
+  fs.writeFileSync(cible + '.tmp', JSON.stringify(c, null, 1) + '\n');
+  fs.renameSync(cible + '.tmp', cible);
   console.log(`${lignee} · ${variante} → ${cible}`);
 }
 
-const [quoi, ...a] = process.argv.slice(2);
-if (quoi === 'imiter') imiter(a[0], a[1], parseInt(a[2] || '40', 10));
-else if (quoi === 'ranger') ranger(a[0], a[1], a[2], a[3] || path.join(__dirname, '..', 'donnees', 'cerveaux.json'));
-else {
-  console.log('node outils/cerveau.js imiter <relevé.json> <sortie.json> [époques]');
-  console.log('node outils/cerveau.js ranger <lignée> <variante> <poids.json> [cerveaux.json]');
-  process.exit(1);
+module.exports = { imiter, ranger, propager, N_H };
+
+if (require.main === module) {
+  const [quoi, ...a] = process.argv.slice(2);
+  if (quoi === 'imiter') imiter(a[0], a[1], parseInt(a[2] || '40', 10));
+  else if (quoi === 'ranger') ranger(a[0], a[1], a[2], a[3] || path.join(__dirname, '..', 'donnees', 'cerveaux.json'));
+  else {
+    console.log('node outils/cerveau.js imiter <relevé.json> <sortie.json> [époques]');
+    console.log('node outils/cerveau.js ranger <lignée> <variante> <poids.json> [cerveaux.json]');
+    process.exit(1);
+  }
 }

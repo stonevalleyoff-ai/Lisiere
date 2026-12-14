@@ -19,9 +19,11 @@ extends RefCounted
 #   front comme avant ; débusquée, elle file. Le cerveau reprend la main à la décision suivante, aussitôt.
 #
 # Le réseau : ENTREES → 32 neurones (tanh) → une note par intention ; elle prend la meilleure. Ses poids sont dans
-# donnees/cerveaux.json, par lignée, en deux variantes : « imite » (appris à imiter la conduite du profil) et « evolue » (ce
-# même cerveau, trié ensuite par la survie dans l'arène). Le jeu prend « evolue ». Une lignée sans cerveau, une bête qui n'est
-# pas une proie du monde test d'aujourd'hui (pas d'une époque passée), se conduit comme avant.
+# donnees/cerveaux.json, par lignée et par époque (la clé « lignée@il y a », en millions d'années : une même lignée n'avait
+# pas le même corps ni le même refuge il y a 54 millions d'années), en variantes : « imite » (appris à imiter la conduite du
+# profil), « herite » (le cerveau de sa lignée, ou de celle dont elle descend, à l'époque d'avant) et « evolue » (l'un ou
+# l'autre, trié ensuite par la survie dans l'arène). Le jeu prend « evolue ». Une lignée sans cerveau, une bête qui n'est pas
+# une proie du monde test, se conduit comme avant (outils/cerveaux.js les fait toutes, époque après époque).
 
 const Profil := preload("res://scripts/profil.gd")
 
@@ -70,23 +72,29 @@ var refuge_t := 0.0
 var alerte_d := -1.0              # à quelle distance de la veilleuse elle a choisi, la première fois, de partir (fuir, refuge)
 
 
-# son cerveau, si sa lignée en a un (null : elle se conduit comme avant)
+# son cerveau, si sa lignée en a un à l'époque qu'on joue (null : elle se conduit comme avant)
 static func pour(b):
 	if not actif or variante == "" or b.role != "proie" or b.profil.is_empty():
 		return null
-	# (le monde test d'aujourd'hui seulement : le cerveau a été fait pour le corps et le refuge qu'a sa lignée aujourd'hui ; il y a
-	# 54 millions d'années, la même lignée grimpait aux arbres)
-	if b.jeu == null or not bool(b.jeu.get("monde_test")) or int(b.jeu.donnees.epoque_test) != 0:
+	# (le monde test seulement ; le cerveau de l'époque qu'on joue : il a été fait pour le corps et le refuge que la lignée avait
+	# alors — il y a 54 millions d'années, le Babarot grimpait aux arbres)
+	if b.jeu == null or not bool(b.jeu.get("monde_test")):
 		return null
-	var x: Dictionary = poids_de(str(b.id), variante)
-	if x.is_empty():
+	var x: Dictionary = poids_de(cle(str(b.id), int(b.jeu.donnees.epoque_test)), variante)
+	# (un cerveau évolué qui, dans l'arène, ne fait pas mieux que le profil — « joue » : non — laisse le profil la conduire)
+	if x.is_empty() or (variante == "evolue" and not bool(x.get("joue", true))):
 		return null
 	var c = new()
 	c.regler(x)
 	return c
 
 
-# les poids d'une lignée, dans donnees/cerveaux.json ({} : elle n'en a pas)
+# la clé d'une lignée à une époque, dans donnees/cerveaux.json
+static func cle(id: String, il_y_a: int) -> String:
+	return "%s@%d" % [id, il_y_a]
+
+
+# les poids d'une lignée à une époque (sa clé), dans donnees/cerveaux.json ({} : elle n'en a pas)
 static func poids_de(id: String, quelle: String) -> Dictionary:
 	if not _lu:
 		_lu = true
