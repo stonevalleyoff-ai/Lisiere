@@ -131,6 +131,24 @@ if (fs.existsSync(path.join(JEU, 'donnees/tireur.json'))) {
   verif(EP.length >= 3 && EP[EP.length - 1].a === 0 && EP.every((e, i) => !i || e.a < EP[i - 1].a) && !injouables.length && datees && nees >= 3 && !orphelines && changees >= 0.5 * restees,
     `il se joue à ${EP.length} époques (${EP.map(e => `${e.nom} : ${e.tx.length} créatures`).join(' ; ')}) ; d'une époque à la suivante, ${changees} lignées sur ${restees} changent de corps, et les ${nees} qui naissent ont leur ancêtre parmi les bêtes d'avant` +
     (injouables.length ? ` ; injouables : ${injouables.join(', ')}` : '') + (orphelines ? ` ; ${orphelines} sans ancêtre` : ''));
+  // (la conduite : le profil que le réseau de comportement de Stan tire pour chaque lignée — Fourretout, trois-corps/
+  // reseau-comportement.js ; outils/tireur.js le porte dans plan.comportement, scripts/profil.gd le joue)
+  const VOC = { heures: ['nuit', 'nuit et crépuscule', 'crépuscule', 'toute heure', 'jour et crépuscule', 'jour'], social: ['solitaire', 'couple', 'famille', 'harde', 'meute', 'colonie'],
+    refuge: ['course', 'terrier', 'arbre', 'eau', 'immobile', 'défense', 'envol', 'groupe', 'couvert'], quete: ['broute', 'cueille', 'fouille', 'affût', 'approche', 'poursuite', 'chasse en vol', 'pêche', 'charogne', 'sonde', 'nectar', 'creuse'],
+    territoire: ['aucun', 'domaine marqué', 'territoire défendu'], face: ['fuit', 'menace', 'attaque'] };
+  const HEURES = { nuit: 'nocturne', 'nuit et crépuscule': 'nocturne', 'crépuscule': 'crepusculaire', 'toute heure': 'crepusculaire', 'jour et crépuscule': 'diurne', jour: 'diurne' };
+  const sansProfil = toutes.filter(t => { const c = t.plan?.comportement; return !c || Object.entries(VOC).some(([k, v]) => !v.includes(c[k])) || !(c.fuite_m > 0) || !(Array.isArray(c.croise) && c.croise[0] >= 1 && c.croise[1] >= c.croise[0]); }).map(t => t.nom);
+  // (un profil qui tient debout : l'heure du jeu est celle du profil ; pas d'envol sans ailes ; un brouteur ne chasse pas)
+  const CHASSE = ['affût', 'approche', 'poursuite', 'chasse en vol', 'pêche'];
+  const bancales = toutes.filter(t => { const c = t.plan?.comportement || {}, p = t.plan; return HEURES[c.heures] !== p.activite || (c.refuge === 'envol' && !(p.locomotion || []).includes('vol')) || (p.regime === 'herbivore' && CHASSE.includes(c.quete)); }).map(t => t.nom);
+  let memes = 0, suivies = 0;
+  for (let i = 1; i < EP.length; i++) { const avant = new Map(EP[i - 1].tx.map(t => [t.id, t]));
+    for (const t of EP[i].tx) { const h = avant.get(t.id); if (!h) continue; suivies++; if (h.plan.comportement?.refuge === t.plan.comportement?.refuge && h.plan.comportement?.quete === t.plan.comportement?.quete) memes++; } }
+  // (celles que le jeu joue, à toute heure)
+  const Fh = faune({ taxons: tx.map(t => ({ ...t, plan: { ...t.plan, activite: 'crepusculaire' } })) }, 'tireur'), jouees = [...Fh.proies_jour, ...Fh.chasseurs], compte = k => { const m = {}; for (const t of jouees) m[t.plan.comportement?.[k]] = (m[t.plan.comportement?.[k]] || 0) + 1; return Object.entries(m).sort((x, y) => y[1] - x[1]).map(([q, v]) => `${v} ${q}`).join(', '); };
+  verif(!sansProfil.length && !bancales.length && suivies > 0 && memes >= 0.7 * suivies && new Set(jouees.map(t => t.plan.comportement.refuge)).size >= 3,
+    `chaque créature porte un profil de conduite (${toutes.length} sur ${toutes.length}), qui tient debout (l'heure du jeu est la sienne, pas d'envol sans ailes, un brouteur ne chasse pas) ; d'une époque à la suivante, ${memes} lignées sur ${suivies} gardent leur refuge et leur quête ; ` +
+    `aujourd'hui, chez les ${jouees.length} que le jeu joue : ${compte('refuge')} ; ${compte('quete')} ; ${compte('face')} ; ${compte('social')}` + (sansProfil.length ? ` ; sans profil : ${sansProfil.slice(0, 5).join(', ')}` : '') + (bancales.length ? ` ; bancales : ${bancales.slice(0, 5).join(', ')}` : ''));
 }
 
 console.log("4. L'application qu'on installe");

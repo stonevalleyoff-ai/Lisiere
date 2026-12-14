@@ -44,6 +44,7 @@ const Atelier := preload("res://scripts/atelier.gd")
 const Jardin := preload("res://scripts/jardin.gd")
 const Elevage := preload("res://scripts/elevage.gd")
 const Evolution := preload("res://scripts/evolution.gd")
+const Profil := preload("res://scripts/profil.gd")
 const Botanique := preload("res://scripts/botanique.gd")
 const Reperes := preload("res://scripts/reperes.gd")
 const Galet := preload("res://scripts/galet.gd")
@@ -1164,7 +1165,7 @@ func _voit(b) -> bool:
 # le galet est arrivé : sur la bête qu'il visait, si elle est encore là où il tombe ; sinon dans l'herbe
 func galet_arrive(g) -> void:
 	var b = g.cible
-	if b != null and is_instance_valid(b) and b.is_in_group("betes") and b.pv > 0.0 and g.position.distance_to(Galet.vise(b)) < 12.0 + b.largeur * 0.3:
+	if b != null and is_instance_valid(b) and b.is_in_group("betes") and b.pv > 0.0 and b.terree < 0.5 and g.position.distance_to(Galet.vise(b)) < 12.0 + b.largeur * 0.3:
 		# (sur une bête : le coup mat, et la pierre qui sonne, haut et bref)
 		sons.jouer("coup", -4.0, randf_range(1.25, 1.45))
 		sons.jouer("pierre", -15.0, randf_range(1.9, 2.15))
@@ -1192,6 +1193,9 @@ func agir() -> void:
 	var d0 := R.PORTEE_COUP
 	for b in get_tree().get_nodes_in_group("betes"):
 		if b.role == "echo" or b.role == "compagne":
+			continue
+		if b.terree > 0.5 or b.perchee > 0.5:
+			# (le monde test : au fond de son terrier, perchée, en l'air, la main ne l'atteint pas ; scripts/profil.gd)
 			continue
 		var d: float = p.distance_to(b.position) - b.largeur * 0.3
 		if d < d0:
@@ -2028,6 +2032,11 @@ func _groupe(e: Dictionary, role: String, dmin: float, dmax: float) -> void:
 	var n := 1
 	if float(e["sociable"]) > 0.55:
 		n = randi_range(2, 4 if role != "chasseur" else 3)
+	# (le monde test : à combien on la croise, d'après la vie sociale de sa lignée ; scripts/profil.gd)
+	var plan_ = e["lignee"].get("plan", {}) if typeof(e.get("lignee")) == TYPE_DICTIONARY else {}
+	var croise: int = Profil.combien(Profil.de(plan_), role)
+	if croise > 0:
+		n = croise
 	for i in n:
 		_creer(e, role, p + Vector2(randf_range(-40, 40), randf_range(-30, 30)))
 

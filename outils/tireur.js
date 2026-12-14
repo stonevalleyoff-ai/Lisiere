@@ -16,6 +16,7 @@
 //   node outils/tireur.js --decor foret           le lieu de Lisière dont on prend les plantes, le sol et le temps (sinon : d'après le climat)
 //   node outils/tireur.js --reference 100         sur combien de mondes du tireur on lit le rang d'une mesure (voir plus bas)
 //   node outils/tireur.js --fourretout <dossier>  où est le dépôt Fourretout (sinon : à côté de celui-ci)
+//   node outils/tireur.js --sans-comportement     sans le profil de conduite (voir plus bas)
 //
 // Ce qu'une bête porte, dans plan.corps : un plan de corps dans les mots de Lisière, comme une lignée d'Orvane (sa forme :
 // quadrupede, bipede, oiseau, serpent ; long, haut, cou, tete, museau, oreilles, queue, posture ; ses organes ; son motif ; ses
@@ -28,6 +29,14 @@
 // (couleurs.accent). « tireur » garde ce qu'il a tiré, pour qu'on sache d'où vient la bête : sa graine, sa lignée, sa lignée
 // mère, le pas où elle est née, ses ancêtres, son rôle, son plan, les os de chaque membre, ses mesures et leur rang, le texte de
 // sa robe. Une lignée garde son nom et son identifiant d'une époque à l'autre : seul son corps change.
+//
+// Sa conduite, dans plan.comportement : le profil que tire pour elle le réseau de comportement de Stan (Fourretout,
+// trois-corps/reseau-comportement.js, TC.profilComportement), d'après sa niche et son corps — ses heures, sa vie sociale, combien
+// on en croise, son refuge, sa quête, son territoire, ce qu'elle fait acculée, sa distance de fuite. La graine du tirage est
+// celle de son monde et de sa lignée, sans sa masse (la clé « cle ») : une lignée qui change de corps garde ses tirages. Le
+// corps borne le tirage (PERMIS : grimper ou peser 8 kg au plus pour l'arbre, fouir ou peser 60 kg au plus pour le terrier).
+// De ce profil viennent aussi l'heure d'activité, la sociabilité, l'effectif croisé et, pour une proie, la perception.
+// scripts/profil.gd le joue. --sans-comportement : sans profil (la conduite du jeu, comme une bête d'Orvane).
 'use strict';
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const JEU = path.resolve(__dirname, '..'), arg = (nom, defaut) => { const i = process.argv.indexOf(nom); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : defaut; };
@@ -212,13 +221,48 @@ function corpsDe(id, f, q, robe, m, M, regime, loc) {
 // (une bête de Lisière : une lignée du tireur, à un pas de son histoire)
 const SOL = ['marche', 'course', 'saut', 'fouissage', 'grimpe', 'reptation'];
 const idDe = (g, l) => `tireur-${g}-l${l}`, kg = M => M >= 10 ? Math.round(M) + ' kg' : M >= 1 ? M.toFixed(1) + ' kg' : Math.round(1000 * M) + ' g';
+// --- le comportement d'une lignée : tiré par le réseau de comportement de Stan (Fourretout, trois-corps/reseau-comportement.js) ---
+// Pour un corps dans sa niche (sa masse, son régime, le climat, si elle vole, grimpe ou nage), le réseau donne des
+// probabilités : à quelles heures elle sort, sa vie sociale, où elle se réfugie, comment elle se nourrit, si elle tient un
+// territoire, ce qu'elle fait acculée, de combien de mètres elle laisse approcher. On en tire UN profil par lignée. Le tirage
+// ne dépend que du monde et de la lignée (cle) : d'une époque à l'autre, une lignée ne change de comportement que là où son
+// corps a changé ses probabilités. --sans-comportement : l'export d'avant (les heures et le groupe de la robe du tireur).
+const SANS_COMPORTEMENT = process.argv.includes('--sans-comportement');
+const HEURES = { 'nuit': 'nocturne', 'nuit et crépuscule': 'nocturne', 'crépuscule': 'crepusculaire', 'toute heure': 'crepusculaire', 'jour et crépuscule': 'diurne', 'jour': 'diurne' };
+// (ce que le corps ne permet pas, le réseau ne le sait pas toujours : monter à l'arbre, il faut grimper ou être léger ; un
+// terrier, il faut y entrer. La réponse permise la plus probable prend alors la place de celle qui a été tirée)
+const PERMIS = { arbre: (f, M) => (f.locomotion || []).includes('grimpe') || M <= 8, terrier: (f, M) => (f.locomotion || []).includes('fouit') || M <= 60 };
+function profilDe(g, l, f, robe, mode) {
+  if (SANS_COMPORTEMENT || typeof TC.profilComportement !== 'function') return null;
+  const loc = f.locomotion || [], M = f.masse_kg;
+  const e = { M, regime: f.regime, milieu: robe.cadre.milieu, T: robe.cadre.T, P: robe.cadre.P, mode,
+    vole: loc[0] === 'vol' || loc[0] === 'plane', arboricole: loc.includes('grimpe'), aquatique: loc[0] === 'nage', cle: 1 };
+  const pr = TC.profilComportement(e, g * 1009 + l.id);
+  let refuge = pr.refuge, corrige = null;
+  if (PERMIS[refuge] && !PERMIS[refuge](f, M)) {
+    const d = TC.reseauComportement(e).refuge.p;
+    const autres = Object.keys(d).filter(k => d[k] > 0 && !(PERMIS[k] && !PERMIS[k](f, M)) && !(k === 'groupe' && pr.groupe < 3)).sort((x, y) => d[y] - d[x]);
+    corrige = refuge; refuge = autres[0] || 'course';
+  }
+  return { heures: pr.heures, social: pr.social, groupe: pr.groupe, croise: pr.groupeFourchette, refuge, quete: pr.quete, territoire: pr.territoire, face: pr.face,
+    hiberne: pr.hiberne, migre: pr.migre, cache: pr.cache, fuite_m: pr.fuite, ...(corrige ? { refuge_tire: corrige } : {}), ...(pr.horsDomaine ? { hors_domaine: true } : {}) };
+}
+// (ce que le jeu lit d'une vie sociale : à combien on la croise, et le mot du contrat d'Orvane)
+const SOCIAL = { solitaire: ['solitaire', 'solitaire', 0.1], couple: ['couple', 'en couple', 0.35], famille: ['famille', 'en famille', 0.5], harde: ['troupeau', 'en harde', 0.8],
+  meute: ['meute', 'en meute', 0.75], colonie: ['colonie', 'en colonie', 0.9] };
+
 function taxonDe(h, l, p) {
   const g = h.graine, { f, robe, q, m, niche, mode } = creature(h, l, p);
   const M = f.masse_kg, regime = REGIME[f.regime] || 'herbivore', chasseur = regime === 'carnivore' || (regime === 'omnivore' && M >= 15);
+  const pc = profilDe(g, l, f, robe, mode);
   const loc = [...new Set((f.locomotion || []).map(x => LOCO[x]).filter(Boolean))];
   // (au sol, une bête qui vole d'abord marche lentement ; les autres vont à la vitesse que le tireur leur calcule, en km/h)
   const kmh = T.vitesseCorps(f), vol = (f.locomotion || [])[0] === 'vol' || (f.locomotion || [])[0] === 'plane';
-  const groupe = robe.cadre.groupe || 2, id = idDe(g, l.id);
+  const groupe = pc ? pc.groupe : robe.cadre.groupe || 2, id = idDe(g, l.id);
+  const soc = pc ? SOCIAL[pc.social] : [groupe >= 5 ? 'troupeau' : groupe >= 2 ? 'famille' : 'solitaire', groupe >= 5 ? 'en troupeau' : groupe >= 2 ? 'en famille' : 'solitaire', cl(groupe / 10, 0.05, 0.9)];
+  // (de combien de mètres elle laisse approcher, sur l'échelle du jeu : 3 m → 0,1 ; 300 m → 1. Le flair d'une proie y est
+  // sa distance de fuite, scripts/bete.gd ; un chasseur garde le sien)
+  const perception = chasseur ? 0.75 : pc ? cl(0.1 + 0.45 * Math.log10(pc.fuite_m / 3), 0.1, 1) : 0.5;
   // (combien il y en a : les petites bêtes sont nombreuses, les chasseurs rares)
   const effectif = Math.round(cl(3000 * Math.pow(M, -0.6), 12, 60000) / (chasseur ? 25 : 1)) || 1;
   const { corps, traits } = corpsDe(id, f, q, robe, m, M, regime, loc);
@@ -230,17 +274,20 @@ function taxonDe(h, l, p) {
     os: f.membres.map(x => ({ type: x.type, appui: !!x.appui, ...(x.os ? { haut: n(x.os.haut), milieu: n(x.os.milieu), bas: n(x.os.bas) } : {}), ...(x.envergure ? { envergure: n(x.envergure) } : {}) })),
     mesures: { tronc: n(q.tronc), epaisseur: n(q.d), tete: n(q.tete), cou: n(q.cou), queue: n(q.queue) },
     rangs: Object.fromEntries(['long', 'haut', 'cou', 'queue', 'tete'].map(k => [k, +rangDe(m, k).toFixed(2)])) };
-  return { climat: { T: robe.cadre.T, P: robe.cadre.P }, ligne: `  ${id.padEnd(15)} ${(f.nom || '').split(' ')[0].padEnd(11)} ${niche.role.padEnd(19)} ${mode.padEnd(10)} ${kg(M).padStart(8)}  ${T.decrire(f)} ; ${robe.texte}`,
+  const dit = pc ? `\n${' '.repeat(18)}${pc.heures}, ${pc.social}${pc.groupe > 1 ? ` (${pc.groupe})` : ''} ; refuge : ${pc.refuge}${pc.refuge_tire ? ` (tiré : ${pc.refuge_tire})` : ''} ; quête : ${pc.quete} ; acculée : ${pc.face} ; ${pc.territoire} ; fuit à ${pc.fuite_m} m` +
+    `${pc.hiberne ? ' ; hiberne' : ''}${pc.cache ? ' ; fait des réserves' : ''}${pc.migre ? ' ; migre' : ''}` : '';
+  return { climat: { T: robe.cadre.T, P: robe.cadre.P }, ligne: `  ${id.padEnd(15)} ${(f.nom || '').split(' ')[0].padEnd(11)} ${niche.role.padEnd(19)} ${mode.padEnd(10)} ${kg(M).padStart(8)}  ${T.decrire(f)} ; ${robe.texte}${dit}`,
     taxon: {
       id, nom: f.nom || l.nom || id, eteint: null, statut: 'stable',
       plan: {
-        famille: 'animale', regime, masse_kg: n(M), taille_m: n(f.corps.longueur), locomotion: loc, sociabilite: n(cl(groupe / 10, 0.05, 0.9)),
-        temperament: n(chasseur ? 0.5 : cl(0.2 + 0.08 * Math.log10(Math.max(M, 0.01)), 0.08, 0.5)), activite: ACTIVITE[robe.cadre.act] || 'diurne',
-        vitesse_rel: n(vol ? 3.5 : cl(2.5 + kmh / 9, 2.5, 9)), perception: n(chasseur ? 0.75 : 0.5), diete: { [DIETE[f.regime] || 'tout']: 1 },
+        famille: 'animale', regime, masse_kg: n(M), taille_m: n(f.corps.longueur), locomotion: loc, sociabilite: n(soc[2]),
+        temperament: n(chasseur ? 0.5 : cl(0.2 + 0.08 * Math.log10(Math.max(M, 0.01)), 0.08, 0.5)), activite: (pc ? HEURES[pc.heures] : ACTIVITE[robe.cadre.act]) || 'diurne',
+        vitesse_rel: n(vol ? 3.5 : cl(2.5 + kmh / 9, 2.5, 9)), perception: n(perception), diete: { [DIETE[f.regime] || 'tout']: 1 },
+        ...(pc ? { comportement: pc } : {}),
         corps,
       },
-      populations: [{ biome: LIEU, effectif, groupe: { forme: groupe >= 5 ? 'troupeau' : groupe >= 2 ? 'famille' : 'solitaire', nom: groupe >= 5 ? 'en troupeau' : groupe >= 2 ? 'en famille' : 'solitaire',
-        sociabilite: n(cl(groupe / 10, 0.05, 0.9)), taille: { min: 1, typ: Math.max(1, Math.round(groupe)), max: Math.max(1, Math.round(1.6 * groupe)) } } }],
+      populations: [{ biome: LIEU, effectif, groupe: { forme: soc[0], nom: soc[1],
+        sociabilite: n(soc[2]), taille: pc ? { min: pc.croise[0], typ: pc.groupe, max: pc.croise[1] } : { min: 1, typ: Math.max(1, Math.round(groupe)), max: Math.max(1, Math.round(1.6 * groupe)) } } }],
       phenotypes: [{ id: 'base', traits, frequence_par_biome: { [LIEU]: 1 } }],
     } };
 }

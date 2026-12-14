@@ -8,6 +8,7 @@ extends Node
 # Le temps qu'il fait, montré (scripts/climat.gd) : --temps pluie|orage|crue|neige|brouillard|canicule|incendie. La veilleuse
 # attend, tourne, puis va là où ça se passe (sous un arbre, dans l'eau, près de l'arbre frappé, contre les flammes).
 #   --image <chemin> --a 0.3,0.6,0.9   écrit <chemin>_1.png, _2.png… à ces moments (en fractions de la durée)
+#   --lieu tireur --refuges   le monde test : une bête par refuge autour d'elle (terrier, arbre, couvert, figée, envol, harde)
 #   --ouvert   le lieu sans bord (MONDE-OUVERT.md) : la veilleuse marche droit devant elle
 #   --doigt    les boutons tactiles, comme sur un téléphone ; --carte : à la fin, la pause et la carte du carnet (et ses repères) ;
 #   --carte toute : tout dévoilé (les régions de terre du monde, ou tout le lieu), la carte seule, en plein écran, de loin ;
@@ -72,6 +73,7 @@ extends Node
 #   --sans son,ciel,sol,flammes,effets   éteint une chose, pour chercher ce qui coûte
 
 const R := preload("res://scripts/regles.gd")
+const Profil := preload("res://scripts/profil.gd")
 
 var jeu
 var heure := "nuit"
@@ -629,6 +631,45 @@ func _lancer() -> void:
 			jeu.camera.reset_smoothing()
 			_plan = [[0.0, 1.0, "attendre"]]
 			print("vitrine : près d'un « %s », en %s (%d dans le lieu)" % [args[i_vers + 1], str(jeu.joueur.position), quelles.size()])
+	# (--refuges, dans le monde test : une bête par refuge autour d'elle ; le lieu une fois éveillé, toutes s'alarment — on
+	# regarde où chacune va ; scripts/profil.gd. De gauche à droite : le terrier, l'arbre, le couvert, celle qui se fige,
+	# l'envol, la harde serrée)
+	if args.has("--refuges") and jeu.monde_test and not jeu.faune["proies_jour"].is_empty():
+		for b in get_tree().get_nodes_in_group("betes"):
+			b.remove_from_group("betes")
+			b.queue_free()
+		var jr: Vector2 = jeu.joueur.position
+		var au_sol: Array = jeu.faune["proies_jour"].filter(func(x): return float(x["masse"]) >= 2.0 and float(x["masse"]) <= 60.0 and not (x["lignee"]["plan"].get("locomotion", []) as Array).has("vol"))
+		var modele: Dictionary = au_sol[0] if not au_sol.is_empty() else jeu.faune["proies_jour"][0]
+		var scene_r := [["terrier", Vector2(-150.0, 20.0), Vector2(-300.0, -30.0)], ["arbre", Vector2(-90.0, -60.0), Vector2.INF], ["couvert", Vector2(20.0, -80.0), Vector2.INF],
+			["immobile", Vector2(150.0, -60.0), Vector2.INF], ["envol", Vector2(170.0, 40.0), Vector2.INF],
+			["groupe", Vector2(300.0, -150.0), Vector2.INF], ["groupe", Vector2(335.0, -105.0), Vector2.INF], ["groupe", Vector2(275.0, -95.0), Vector2.INF]]
+		var les_r := []
+		# (celle qui s'envole : une lignée du lieu qui a des ailes, s'il y en a une)
+		var ailees: Array = jeu.faune["proies_jour"].filter(func(x): return float(x["masse"]) >= 1.0 and str((x["lignee"]["plan"].get("comportement", {}) as Dictionary).get("refuge", "")) == "envol")
+		for r in scene_r:
+			var x: Dictionary = (ailees[0] if r[0] == "envol" and not ailees.is_empty() else modele).duplicate(true)
+			x["lignee"]["plan"]["comportement"] = {"refuge": r[0], "quete": "broute", "face": "fuit", "social": "harde" if r[0] == "groupe" else "solitaire", "territoire": "aucun"}
+			var chez: Vector2 = jr + (r[2] if r[2] != Vector2.INF else r[1])
+			var b = jeu._creer(x, "proie", chez)
+			b.position = jr + r[1]
+			b.flair = 1.0
+			les_r.append(b)
+		# (un arbre où grimper ; un buisson assez haut pour cacher la bête : l'herbier d'une lande a aussi des bruyères basses)
+		jeu.monde._poser("arbre", jr + Vector2(-190.0, -170.0), jeu.monde.palette["feuilles"], 9311)
+		for k in 40:
+			# (la graine tire la plante dans l'herbier : des graines écartées, pour en voir toutes les plantes)
+			var o = jeu.monde._poser("buisson", jr + Vector2(60.0, -150.0), jeu.monde.palette["feuilles"], 9313 + k * 1237)
+			if o != null and str(o.genre) == "buisson" and float(o.hauteur) >= Profil.couvert_mini(les_r[2]):
+				break
+			if o != null:
+				jeu.monde.retirer(o)
+		get_tree().create_timer(2.4).timeout.connect(func():
+			for b in les_r:
+				if is_instance_valid(b):
+					b.flair = 620.0)
+		jeu.camera.reset_smoothing()
+		_plan = [[0.0, 1.0, "attendre"]]
 	if args.has("--recense"):
 		var ou_r: String = str(jeu.monde.carte.type_en(jeu.joueur.position)) if jeu.monde.carte != null else str(jeu.biome)
 		# (le monde ouvert : l'herbier du biome où elle est se lit en approchant ; on l'attend, et ses morceaux refaits)
