@@ -37,6 +37,9 @@ extends RefCounted
 # Ce qui n'est pas joué : l'hibernation, la migration, les réserves (le profil les porte, rien ne s'en voit).
 
 const CHARGE_MASSE := 1.0        # de taille à charger (scripts/bete.gd, FRONT_MASSE)
+# le profil se joue-t-il ? La démo, dans sa variante b (scripts/demo.gd), l'éteint : les créatures du tireur se conduisent
+# alors comme le jeu les conduit sans profil (de() rend {} : ni refuge, ni quête, ni réaction acculée, ni vie sociale)
+static var joue := true
 const FRONT_SEUIL := 0.4         # l'agressivité apprise au-delà de laquelle une proie fait front (scripts/bete.gd, FRONT_SEUIL)
 const ABRI_PORTEE := 320.0       # jusqu'où elle cherche un abri
 const DEBUSQUE := 30.0           # à cette distance (plus un tiers de sa largeur), la veilleuse est sur elle
@@ -72,7 +75,7 @@ const DIT_SOCIAL := {"solitaire": "On la croise seule.", "couple": "On la croise
 
 # le profil d'un plan ({} : la lignée n'en porte pas)
 static func de(plan) -> Dictionary:
-	if typeof(plan) != TYPE_DICTIONARY:
+	if not joue or typeof(plan) != TYPE_DICTIONARY:
 		return {}
 	var c = plan.get("comportement", {})
 	return c if typeof(c) == TYPE_DICTIONARY else {}

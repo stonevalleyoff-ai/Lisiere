@@ -10,6 +10,9 @@ signal commencer(biome: String)
 signal recommencer
 signal vers_titre
 signal reprendre_partie
+signal demo_commencer          # la démo (scripts/demo.gd) : « Commencer », à la page d'accueil
+signal demo_repondu            # … toutes les questions ont leur réponse
+signal demo_continuer          # … « Continuer à jouer », à la page des réponses
 
 const R := preload("res://scripts/regles.gd")
 const P := preload("res://scripts/palette.gd")
@@ -24,6 +27,7 @@ const Carnet := preload("res://scripts/interface_carnet.gd")
 const Porte := preload("res://scripts/interface_porte.gd")
 const Tableau := preload("res://scripts/interface_tableau.gd")
 const PartieGardee := preload("res://scripts/partie_gardee.gd")
+const PagesDemo := preload("res://scripts/interface_demo.gd")
 const BRAISE := preload("res://shaders/interface_braise.gdshader")
 # sur un écran tactile, les messages nomment les boutons (scripts/tactile.gd) plutôt que les touches
 const TOUCHES_TACTILES := {"(Espace)": "(Agir)", "un feu (1)": "un feu (bouton Feu)", "touche 1": "bouton Feu", "(F)": "(Nourrir)", "(E)": "(Manger)", "(C)": "(Cuire)"}
@@ -83,6 +87,8 @@ var _t_hud := 9.0
 var _pause
 var _fin
 var _page_depart                 # la page « Elle est partie. » (scripts/interface_depart.gd), faite quand il la faut
+var demo_accueil                 # les pages de la démo (scripts/interface_demo.gd), faites quand il les faut
+var demo_questions
 static var _fond_note: StyleBoxTexture = null
 
 
@@ -113,6 +119,10 @@ func _montrer(c) -> void:
 	_titre.visible = c == _titre
 	_hud.visible = c == _hud
 	_fin.visible = c == _fin
+	if demo_accueil != null:
+		demo_accueil.visible = c == demo_accueil
+	if demo_questions != null:
+		demo_questions.visible = c == demo_questions
 	cacher_depart()
 	_chargement.visible = false
 	if c != _hud:
@@ -598,6 +608,13 @@ func passer_au_tactile() -> void:
 		r[1].mettre_compact(true, true)
 	_pause.mettre_tactile(true)
 	_fin.mettre_compact(true)
+	# (la démo : son accueil se montre avant que l'écran se sache tactile — il se refait, avec les mots du doigt)
+	if demo_accueil != null:
+		demo_accueil.mettre_compact(true)
+		if demo_accueil.visible:
+			demo_accueil.remplir(true)
+	if demo_questions != null:
+		demo_questions.mettre_compact(true)
 	_disposer()
 
 
@@ -711,6 +728,38 @@ func montrer_fin(titre: String, resume: String, lot: String) -> void:
 	_montrer(_fin)
 	_fin.remplir(titre, resume, lot, get_parent())
 	_fin.dire_tableau("")
+
+
+# la démo (scripts/demo.gd) : sa page d'accueil, avant la partie
+func montrer_demo_accueil() -> void:
+	if demo_accueil == null:
+		demo_accueil = PagesDemo.Accueil.new()
+		demo_accueil.theme = T.theme()
+		demo_accueil.visible = false
+		demo_accueil.commencer.connect(func(): demo_commencer.emit())
+		add_child(demo_accueil)
+	demo_accueil.mettre_compact(tactile)
+	_montrer(demo_accueil)
+	demo_accueil.remplir(tactile)
+
+
+# … et ses questions, au bout des dix minutes, puis le texte des réponses
+func montrer_demo_questions(demo, version_du_jeu: String) -> void:
+	if demo_questions == null:
+		demo_questions = PagesDemo.Questions.new()
+		demo_questions.theme = T.theme()
+		demo_questions.visible = false
+		demo_questions.repondu.connect(func(): demo_repondu.emit())
+		demo_questions.continuer.connect(func(): demo_continuer.emit())
+		add_child(demo_questions)
+	demo_questions.mettre_compact(tactile)
+	_montrer(demo_questions)
+	demo_questions.ouvrir(demo, version_du_jeu)
+
+
+# l'écran de fin, pendant la démo : « Recommencer » (le temps continue) ou « Répondre aux questions » (au lieu de changer de lieu)
+func fin_demo(oui: bool) -> void:
+	_fin.mode_demo(oui)
 
 
 # la fin : ce que dit le tableau des scores (le rang, ou pourquoi la partie n'y va pas)

@@ -172,6 +172,14 @@ class Fin extends Control:
 		_tableau.text = t
 		_tableau.visible = t != ""
 
+	# la démo (scripts/demo.gd) : tomber ne la finit pas ; on recommence ici, ou l'on va aux questions
+	func mode_demo(oui: bool) -> void:
+		_boutons[0].libelle = "Recommencer" if oui else "Recommencer ici"
+		_boutons[1].libelle = "Répondre aux questions" if oui else "Changer de lieu"
+		for bt in _boutons:
+			bt.mettre_taille(bt.taille)
+			bt.queue_redraw()
+
 	func mettre_compact(oui: bool) -> void:
 		compact = oui
 		_tableau.add_theme_font_size_override("font_size", 14 if oui else 17)
@@ -219,6 +227,9 @@ class Fin extends Control:
 			if test:
 				# (le monde test : ses bêtes sortent du tireur, à l'époque qu'on a choisie)
 				_lieu.text = "%s, %s — des créatures du tireur, pas des lignées d'Orvane" % [str(info.get("nom", jeu.biome)), Donnees.dire_epoque(jeu.donnees.epoque_test)]
+				if "demo" in jeu and jeu.demo != null:
+					# (la démo : rien qui dise d'où viennent les bêtes — DEMO.md)
+					_lieu.text = "La lisière, %s — dix minutes de démo" % str(jeu.saison)
 			# (chaque bête croisée, et sa lignée dans la faune du lieu : elle est dessinée comme dans la partie)
 			# (et ce que sa population a appris des joueurs, dit en quelques mots : scripts/donnees.gd, dire_memoire)
 			var lignees := {}

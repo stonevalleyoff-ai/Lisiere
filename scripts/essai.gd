@@ -108,6 +108,8 @@ func _lancer() -> void:
 				await _le_comportement_des_lignees()
 			"cerveau":
 				await _le_cerveau_des_lignees()
+			"demo":
+				await _la_demo()
 			"arene-cerveau":
 				# (un essai, pas une vérification : -- --essai --seulement arene-cerveau <quoi> <lignée> … ; scripts/arene_cerveau.gd)
 				var i_ac := args_e.find("arene-cerveau")
@@ -679,6 +681,7 @@ func _lancer() -> void:
 	await _l_evolution_en_direct()
 	await _le_comportement_des_lignees()
 	await _le_cerveau_des_lignees()
+	await _la_demo()
 	await _lieu_sans_bord()
 	await _la_flore()
 	await _la_repartition()
@@ -5103,6 +5106,156 @@ func _le_cerveau_des_lignees() -> void:
 		verif(float(seule["mange"]) > 30.0, "dans l'arène, son cerveau la nourrit quand rien ne la menace (%.0f s sur 40)" % float(seule["mange"]))
 	if jeu.evolution != null:
 		jeu.evolution.entre_elles = true
+	D.epoque_test = etait_epoque
+
+
+# la démo de dix minutes (scripts/demo.gd, scripts/interface_demo.gd, DEMO.md) : ce qu'on demande au lancement, la variante
+# (tirée et gardée, ou imposée ; la b éteint le profil et le cerveau), le temps et ses rappels, les questions, l'épreuve des
+# quatre dessins, le texte des réponses ; puis une chute (la démo continue), et le retour au jeu
+func _la_demo() -> void:
+	print("7 sexies. La démo de dix minutes")
+	var Demo := load("res://scripts/demo.gd")
+	var Profil := load("res://scripts/profil.gd")
+	var Cerveau := load("res://scripts/cerveau.gd")
+	var D = jeu.donnees
+	var etait_epoque: int = D.epoque_test
+	var tout := func() -> String: return " | ".join(PackedStringArray(jeu.ui._messages.map(func(m): return str(m[0].text))))
+	# 1. ce qu'on demande au lancement
+	var lu := [Demo.demandee(PackedStringArray(["--demo"])), Demo.demandee(PackedStringArray(["--demo", "b"])), Demo.demandee(PackedStringArray(), "=a"),
+		Demo.demandee(PackedStringArray(), "="), Demo.demandee(PackedStringArray(), ""), Demo.demandee(PackedStringArray(["--essai", "--demo"]))]
+	verif(lu == ["?", "b", "a", "?", "", ""], "la démo se demande : -- --demo (variante tirée), -- --demo b, ?demo=a, ?demo seul ; rien sans elle, jamais dans l'essai (%s)" % str(lu))
+	# 2. la variante tirée se garde sur l'appareil ; imposée, elle ne touche pas à ce qui est gardé
+	var chemin := ProjectSettings.globalize_path(Demo.FICHIER)
+	var garde := FileAccess.get_file_as_string(Demo.FICHIER) if FileAccess.file_exists(Demo.FICHIER) else ""
+	DirAccess.remove_absolute(chemin)
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	var d1 = Demo.new()
+	d1.choisir("?", r)
+	var d2 = Demo.new()
+	d2.choisir("?")
+	var d3 = Demo.new()
+	d3.choisir("b")
+	var d4 = Demo.new()
+	d4.choisir("?")
+	verif(d1.variante in Demo.VARIANTES and not d1.imposee and d2.variante == d1.variante and d3.variante == "b" and d3.imposee and d4.variante == d1.variante,
+		"la variante tirée (%s) se garde sur l'appareil : relancée, la démo la retrouve ; imposée (b), elle n'y touche pas" % d1.variante)
+	if garde != "":
+		var f := FileAccess.open(Demo.FICHIER, FileAccess.WRITE)
+		f.store_string(garde)
+		f.close()
+	else:
+		DirAccess.remove_absolute(chemin)
+	# 3. la variante b : les mêmes créatures, sans profil ni cerveau ; la démo se joue dans le monde test, aujourd'hui
+	var demo = Demo.new()
+	demo.choisir("b")
+	jeu.demo = demo
+	await jeu._demo_commencer()
+	var dit_debut: String = tout.call()
+	var e0 = null
+	for e in jeu.faune["proies_jour"]:
+		if not (e["lignee"].get("plan", {}).get("comportement", {}) as Dictionary).is_empty():
+			e0 = e
+			break
+	var ici: Vector2 = jeu.joueur.position + Vector2(420.0, 0.0)
+	var sans = jeu._creer(e0, "proie", ici) if e0 != null else null
+	Demo.restaurer()
+	var avec = jeu._creer(e0, "proie", ici + Vector2(0.0, 80.0)) if e0 != null else null
+	demo.appliquer()
+	verif(jeu.monde_test and D.epoque_test == 0 and demo._en_cours and sans != null and sans.profil.is_empty() and sans.cerveau == null and avec != null and not avec.profil.is_empty()
+		and not Profil.joue and not Cerveau.actif and dit_debut.contains("La démo : il reste 10 minutes") and not dit_debut.contains("tireur"),
+		"la démo (variante b) s'ouvre sur le monde test, aujourd'hui ; %s y naît sans profil ni cerveau (avec le profil : refuge « %s ») ; rien ne dit d'où viennent les bêtes" % [
+		str(e0["nom"]) if e0 != null else "?", str(avec.profil.get("refuge", "")) if avec != null else "?"])
+	for b in [sans, avec]:
+		if b != null and is_instance_valid(b):
+			b.queue_free()
+	# 4. le temps : deux rappels, puis les questions ; la partie s'ajoute à la démo, avec ce qu'on a vu et su
+	var ids := []
+	for k in jeu.faune:
+		for e in jeu.faune[k]:
+			if not ids.has(str(e["id"])) and not (e["lignee"] as Dictionary).is_empty():
+				ids.append(str(e["id"]))
+	jeu.vues.clear()
+	jeu.savoir.clear()
+	jeu.vues[ids[0]] = "la première"
+	jeu.vues[ids[1]] = "la deuxième"
+	jeu.savoir[ids[0]] = 20.0
+	jeu.savoir[ids[1]] = 3.0
+	jeu.croisees = 5
+	jeu.ui._messages.clear()
+	demo.temps = Demo.DUREE - 301.0
+	jeu._demo_temps(2.0)
+	var cinq: bool = tout.call().contains("Encore cinq minutes")
+	demo.temps = Demo.DUREE - 61.0
+	jeu._demo_temps(2.0)
+	var une: bool = tout.call().contains("Encore une minute")
+	var en_partie_avant: bool = jeu.en_partie
+	demo.temps = Demo.DUREE - 0.5
+	jeu._demo_temps(1.0)
+	var Q = jeu.ui.demo_questions
+	verif(cinq and une and en_partie_avant and not jeu.en_partie and demo.fin == "temps" and demo.parties == 1 and demo.chutes == 0 and Q != null and Q.visible
+		and demo.vues.size() == 2 and demo.observees() == 1 and demo.connues() == 1 and demo.rencontres == 5,
+		"au bout de dix minutes de jeu (rappels à cinq minutes et à une), les questions ; la partie compte : 2 lignées croisées, 1 observée, 1 connue, 5 rencontres")
+	var reco: Array = demo.reco
+	var vues_reco := reco.filter(func(x): return x["vue"]).map(func(x): return x["id"])
+	var distinctes := {}
+	for x in reco:
+		distinctes[x["id"]] = true
+	verif(reco.size() == 4 and distinctes.size() == 4 and vues_reco.size() == 2 and vues_reco.has(ids[0]) and vues_reco.has(ids[1]) and reco.all(func(x): return bool(x["vue"]) == demo.vues.has(x["id"])),
+		"l'épreuve montre quatre bêtes du lieu : les deux croisées, et deux jamais vues, mêlées")
+	# 5. les questions, une par page ; l'épreuve ; le texte des réponses
+	Q.choisir(3)
+	Q.choisir(2)
+	Q.choisir(1)
+	Q.choisir(3)
+	var a_l_epreuve: bool = Q.etape == 4 and Q._vignettes != null and Q._vignettes.betes.size() == 4
+	var jamais_prise := false
+	for i in reco.size():
+		if reco[i]["vue"]:
+			Q._vignettes.basculer(i)
+		elif not jamais_prise:
+			Q._vignettes.basculer(i)
+			jamais_prise = true
+	Q._valider_reconnaissance()
+	var journal_avant := FileAccess.get_file_as_string(Demo.JOURNAL) if FileAccess.file_exists(Demo.JOURNAL) else ""
+	Q.choisir(2)
+	var t: String = Q.texte
+	var lignes := t.split("\n")
+	var attendu := ["LISIERE-DEMO 1", "variante: b", "temps: 600 s", "fin: temps", "parties: 1", "chutes: 0", "lignees_croisees: 2", "observees: 1", "connues: 1",
+		"rencontres: 5", "differentes: 3 Beaucoup", "credibles: 2 Plutôt", "reagir: 1 Non", "connaitre: 3 Oui",
+		"reconnaissance: 3/4 (croisées reconnues 2/2, jamais vues prises 1/2)", "rejouer: 2 Peut-être", "une bête qui m'a marqué :", "ce qui m'a gêné :"]
+	var manque := attendu.filter(func(x): return not x in lignes)
+	var journal := FileAccess.get_file_as_string(Demo.JOURNAL) if FileAccess.file_exists(Demo.JOURNAL) else ""
+	verif(a_l_epreuve and Q.etape == Demo.QUESTIONS.size() and manque.is_empty() and journal.length() > journal_avant.length() and journal.ends_with(t + "\n\n"),
+		"six pages de questions, l'épreuve des dessins à la cinquième ; le texte des réponses se relit ligne à ligne et se garde sur l'appareil%s" % (
+		"" if manque.is_empty() else " — manque : " + ", ".join(PackedStringArray(manque))))
+	if journal_avant == "":
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Demo.JOURNAL))
+	else:
+		var fj := FileAccess.open(Demo.JOURNAL, FileAccess.WRITE)
+		fj.store_string(journal_avant)
+		fj.close()
+	# 6. une chute ne finit pas la démo : on recommence (le temps continue), ou l'on va aux questions
+	var demo2 = Demo.new()
+	demo2.choisir("a")
+	jeu.demo = demo2
+	await jeu._demo_commencer()
+	demo2.temps = 200.0
+	var avec_a: bool = Profil.joue and Cerveau.actif
+	jeu._fin()
+	var F = jeu.ui._fin
+	var boutons_demo: bool = F.visible and F._boutons[0].libelle == "Recommencer" and F._boutons[1].libelle == "Répondre aux questions"
+	var dit_fin: String = F._lot.text
+	F.changer.emit()
+	await _attendre(0.2)
+	verif(avec_a and demo2.chutes == 1 and demo2.parties == 1 and boutons_demo and dit_fin.contains("il reste 7 minutes") and jeu.ui.demo_questions.visible and demo2.fin == "quittee",
+		"variante a : profil et cerveau ; une chute s'ajoute à la démo, dont l'écran de fin propose « Recommencer » ou « Répondre aux questions » (%s) ; on y va : la démo est « quittée »" % dit_fin)
+	# 7. « Continuer à jouer » : le jeu redevient lui-même
+	jeu._demo_continuer()
+	await _attendre(0.5)
+	jeu.ui.fin_demo(false)
+	verif(jeu.demo == null and Profil.joue and Cerveau.actif and not jeu.ui.demo_questions.visible and F._boutons[1].libelle == "Changer de lieu",
+		"après la démo, « Continuer à jouer » rend le jeu : le profil et le cerveau se rallument, l'écran de fin retrouve ses boutons")
 	D.epoque_test = etait_epoque
 
 
