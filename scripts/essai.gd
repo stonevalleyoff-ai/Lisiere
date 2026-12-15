@@ -4991,7 +4991,7 @@ func _le_comportement_des_lignees() -> void:
 
 # 7 quinquies. Le cerveau d'une lignée (scripts/cerveau.gd) : le jeu calcule comme l'outil qui l'a fait, il va à qui en a un —
 # celui de l'époque qu'on joue —, et ce qu'il en fait dans l'arène (scripts/arene_cerveau.gd) : sans danger, elle vaque ; le
-# Babarot poursuivi s'envole à temps
+# Tére poursuivi s'envole à temps
 func _le_cerveau_des_lignees() -> void:
 	print("7 quinquies. Le cerveau d'une lignée, dans le monde test")
 	var Cerveau := load("res://scripts/cerveau.gd")
@@ -5032,10 +5032,10 @@ func _le_cerveau_des_lignees() -> void:
 	var joue := func(k: String) -> bool:
 		var ev: Dictionary = (L_.get(k, {}) as Dictionary).get("evolue", {})
 		return not ev.is_empty() and bool(ev.get("joue", true))
-	# (une lignée d'aujourd'hui dont le cerveau joue : le Babarot, s'il en est)
+	# (une lignée d'aujourd'hui dont le cerveau joue : le Tére, s'il en est)
 	var cle0 := ""
 	for k in L_:
-		if str(k).ends_with("@0") and joue.call(str(k)) and (cle0 == "" or str(k) == "tireur-59-l4@0"):
+		if str(k).ends_with("@0") and joue.call(str(k)) and (cle0 == "" or str(k) == "tireur-67-l23@0"):
 			cle0 = str(k)
 	if cle0 == "":
 		verif(false, "une lignée d'aujourd'hui a un cerveau qui fait mieux que son profil")
@@ -5084,7 +5084,7 @@ func _le_cerveau_des_lignees() -> void:
 	if jeu.evolution != null:
 		for k in jeu.evolution.lignees:
 			jeu.evolution.lignees[k]["cohorte"] = []
-	# 3. dans l'arène : sans danger, elle se nourrit ; le Babarot, qu'une veilleuse poursuit, s'envole et lui échappe
+	# 3. dans l'arène : sans danger, elle se nourrit ; le Tére, qu'une veilleuse poursuit, s'envole et lui échappe
 	var ar = Arene.new(jeu)
 	ar.id = id0
 	ar.epoque = 0
@@ -5092,7 +5092,7 @@ func _le_cerveau_des_lignees() -> void:
 	ar.origine = jo.position
 	var w := PackedFloat32Array(Cerveau.poids_de(cle0, "evolue")["poids"])
 	var seule: Dictionary = ar.epreuve(4242, "absente", w)
-	if id0 == "tireur-59-l4":
+	if id0 == "tireur-67-l23":
 		var vivantes := 0
 		var envolees := 0
 		for k in 6:
@@ -5262,7 +5262,7 @@ func _la_demo() -> void:
 # L'ARÈNE DU CERVEAU (scripts/arene_cerveau.gd) : chrono, relever, evoluer, comparer — un essai, pas une vérification
 func _l_arene_du_cerveau(a: Array) -> void:
 	var quoi := str(a[0]) if a.size() > 0 else "chrono"
-	var id_ := str(a[1]) if a.size() > 1 else "tireur-59-l4"
+	var id_ := str(a[1]) if a.size() > 1 else "tireur-67-l23"
 	if quoi == "lister":
 		load("res://scripts/arene_cerveau.gd").lister(jeu, id_)
 		return

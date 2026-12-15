@@ -10,7 +10,7 @@ extends Node
 #   --image <chemin> --a 0.3,0.6,0.9   écrit <chemin>_1.png, _2.png… à ces moments (en fractions de la durée)
 #   --lieu tireur --refuges   le monde test : une bête par refuge autour d'elle (terrier, arbre, couvert, figée, envol, harde)
 #   --lieu tireur --cerveau profil|imite|evolue   le monde test : une bête de la lignée qui a un cerveau (donnees/cerveaux.json),
-#     conduite par son profil seul, ou par l'un de ses cerveaux (scripts/cerveau.gd) — le Babarot, ou --lignee <id> — ; la
+#     conduite par son profil seul, ou par l'un de ses cerveaux (scripts/cerveau.gd) — le Tére, ou --lignee <id> — ; la
 #     veilleuse attend, s'approche au pas
 #     et s'arrête à 140 pixels pour la regarder, puis lui court dessus ; la console dit ses intentions (--duree 16)
 #   --ouvert   le lieu sans bord (MONDE-OUVERT.md) : la veilleuse marche droit devant elle
@@ -691,8 +691,8 @@ func _lancer() -> void:
 		var ce = JSON.parse_string(FileAccess.get_file_as_string("res://donnees/cerveaux.json"))
 		var e_c = null
 		if typeof(ce) == TYPE_DICTIONARY:
-			# (une proie du jour qui a un cerveau à l'époque qu'on joue ; le Babarot, s'il en est un — --lignee <id> : celle-là)
-			var voulue: String = args[args.find("--lignee") + 1] if args.has("--lignee") and args.find("--lignee") + 1 < args.size() else "tireur-59-l4"
+			# (une proie du jour qui a un cerveau à l'époque qu'on joue ; le Tére, s'il en est un — --lignee <id> : celle-là)
+			var voulue: String = args[args.find("--lignee") + 1] if args.has("--lignee") and args.find("--lignee") + 1 < args.size() else "tireur-67-l23"
 			for e in jeu.faune["proies_jour"] + jeu.faune["proies_nuit"]:
 				if (ce.get("lignees", {}) as Dictionary).has(Cerveau.cle(str(e["id"]), int(jeu.donnees.epoque_test))) and (e_c == null or str(e["id"]) == voulue):
 					e_c = e

@@ -100,6 +100,10 @@ static func _cle(lignee: Dictionary, largeur: float) -> String:
 	var plan = lignee.get("plan", {})
 	if typeof(plan) == TYPE_DICTIONARY and int(plan.get("cicatrices", 0)) > 0:
 		k += "|c%d" % int(plan["cicatrices"])
+	# (et son corps : une lignée du monde test garde son nom d'une époque à l'autre, mais pas toujours son corps — le Dagorure,
+	# oiseau il y a 18 millions d'années, quadrupède aujourd'hui ; sans lui, une partie à une époque redonnait le dessin de l'autre)
+	if typeof(plan) == TYPE_DICTIONARY and typeof(plan.get("corps")) == TYPE_DICTIONARY:
+		k += "|%d" % (plan["corps"] as Dictionary).hash()
 	return k
 
 

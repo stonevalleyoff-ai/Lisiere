@@ -193,7 +193,7 @@ Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les 
 
 **Leur allure** (décembre 2026). Sur la planche des créatures jouées, elles se ressemblaient trop, à côté des bêtes d'Orvane : presque toutes en plumes, une queue en éventail qui faisait un râteau, une crête en piquants, des épaules en boules. Ce qui a changé :
 
-- **Les graines** : 67, 358 et 366, choisies parmi 400 pour la variété de leurs créatures jouées (voir le tableau). Ce sont de nouvelles lignées : leurs cerveaux ont été réentraînés (`donnees/cerveaux.json`, `outils/cerveaux.js`).
+- **Les graines** : 67, 358 et 366, choisies parmi 400 pour la variété de leurs créatures jouées (voir le tableau). Ce sont de nouvelles lignées : leurs cerveaux ont été réentraînés (`donnees/cerveaux.json`, `outils/cerveaux.js`). Une lignée y garde son nom d'une époque à l'autre mais pas toujours son corps (le Dagorure est un oiseau il y a 18 millions d'années, un quadrupède aujourd'hui) : le dessin d'une bête est maintenant gardé aussi selon son corps (`Bestiaire._cle`), sinon une partie à une époque redonnait le dessin de l'autre.
 - **Le revêtement** : le tireur tire maintenant sa texture (`tireur/apparence.js`, `couvert.type`), que l'export met dans `corps.pelage` et que `Planche.revetement` dessine dans le corps (`scripts/bestiaire_planche.gd`) : un poil ras ou velouté (un reflet, presque pas de trait), moyen, long (des mèches et une frange sous le ventre), laineux (des boucles), dur (une brosse de soies sur l'échine, comme un sanglier) ; des plumes lisses, en duvet, en crin (qui pendent) ; des écailles fines, carénées (des chevrons à arête), en plaques (des écussons) ; une peau lisse, humide (des reflets), plissée. Sur les créatures d'aujourd'hui et des trois époques d'avant : 18 peaux lisses, 16 plumages lisses, 15 écailles fines, 14 carénées, 12 poils moyens, 10 veloutés, 5 ras, 5 lisses de nageur, 5 écailles en plaques, 4 peaux humides, 3 poils durs, 2 longs, 1 peau plissée.
 - **Les queues** : l'éventail du tireur devient une `roue`, des pennes arrondies qui se recouvrent (ocellées, sur la traîne d'un mâle), à la place des six brins en râteau ; une queue peut aussi porter un `plumet`, une longue plume souple (`Planche.roue`, `Planche.plumet`). L'éventail d'Orvane ne change pas.
 - **Les crêtes** : la crête du tireur, une rangée d'écailles, devient `ecailleuse` : de fines lames inclinées vers l'arrière, de la couleur du corps, en nombre selon la taille de la bête (comme un iguane), à la place des huit grandes dents vives ; une `huppe` de tête est faite de plumes souples, un `casque` est une bosse d'os lisse ; une `criniere` pousse le long de la nuque, dressée ou tombante.
@@ -308,7 +308,7 @@ Dans le monde test, et là seulement, huit traits de chaque population glissent 
 
 ### Le cerveau d'une lignée (le premier essai, sur une seule lignée)
 
-*Ce premier essai a été refait pour toutes les proies (la section suivante) : le cerveau du Babarot a changé, et les chiffres ci-dessous sont ceux de l'essai, où une mort ne coûtait que 40.*
+*Ce premier essai a été refait pour toutes les proies (la section suivante) : le cerveau du Babarot a changé, et les chiffres ci-dessous sont ceux de l'essai, où une mort ne coûtait que 40. Le Babarot vivait dans les anciens mondes du tireur (graines 95, 22 et 59) : il n'est plus dans le jeu. La lignée de référence des essais et de la vitrine est maintenant le **Tére** (`tireur-67-l23`, 7,6 kg, de jour, il s'envole), dont le cerveau évolué fait 28,0 contre 15,1 pour son profil.*
 
 Une lignée du monde test, le **Babarot sylvestre** (`tireur-59-l4` : 1,7 kg, de jour, solitaire, il cueille, il se réfugie en s'envolant), a un **cerveau** : un petit réseau de neurones, le même pour toutes ses bêtes, qui choisit quatre fois par seconde ce qu'elle a l'intention de faire. Le code du jeu l'exécute (marcher, s'envoler, se poser) : le cerveau choisit l'intention, pas les gestes. C'est `scripts/cerveau.gd` ; ses poids sont dans `donnees/cerveaux.json`. Les autres lignées, et le Babarot des époques passées (il y a 54 millions d'années, il grimpait aux arbres), suivent leur profil, comme avant.
 
@@ -354,6 +354,21 @@ Une lignée du monde test, le **Babarot sylvestre** (`tireur-59-l4` : 1,7 kg, de
 - personne n'a encore joué contre lui une partie entière.
 
 ### Les cerveaux de toutes les proies, à chaque époque
+
+**Aujourd'hui, avec les graines 67, 358 et 366** (l'allure de leurs créatures, plus haut), les cerveaux ont été réentraînés de la même façon, en 2 h 50 : **66 lignées** (12 il y a 54 millions d'années, 17 il y a 36, 18 il y a 18, 19 aujourd'hui). **27 cerveaux sur 66 jouent** : 6 aujourd'hui, 8 il y a 18 millions d'années, 9 il y a 36, 4 il y a 54 ; 23 partent du cerveau d'une époque d'avant ou d'un ancêtre. Note moyenne de toutes les lignées : profil −6,5, cerveau gardé 1,9. Par refuge (lignées), profil → cerveau gardé, survivantes, combien jouent :
+
+| refuge (lignées) | note | survivantes | jouent |
+| --- | --- | --- | --- |
+| couvert (26) | −23,0 → −7,4 | 65 → 70 % | 8 |
+| arbre (14) | 3,3 → 5,7 | 86 → 84 % | 7 |
+| envol (8) | 15,6 → 17,4 | 100 → 100 % | 7 |
+| course (7) | 5,8 → 7,6 | 90 → 88 % | 3 |
+| terrier (6) | 14,6 → 16,9 | 95 → 95 % | 0 |
+| eau (2) | −30,5 → −23,5 | 57 → 57 % | 0 |
+| figée (2) | −19,5 → −6,5 | 69 → 72 % | 1 |
+| défense (1) | −30,6 → 3,7 | 57 → 79 % | 1 |
+
+*Tout ce qui suit dans cette section — les chiffres, le tableau par refuge, les lignées nommées (le Babarot, le Norvoras, le Lure…) — décrit le premier entraînement, sur les anciens mondes (graines 95, 22 et 59).*
 
 Chaque proie du monde test a un cerveau entraîné, à chacune des quatre époques : **63 lignées** (11 il y a 54 millions d'années, 14 il y a 36, 18 il y a 18, 20 aujourd'hui), avec le même réseau et la même arène que le premier essai. Un cerveau ne conduit sa lignée que s'il fait mieux que son profil **sans y perdre en prudence** ; sinon, la lignée suit son profil, comme avant. **21 cerveaux sur 63 jouent** : 6 aujourd'hui, 6 il y a 18 millions d'années, 7 il y a 36, 2 il y a 54. Les **chasseurs** (21 lignées) gardent leur conduite : leur cerveau demanderait une autre arène, où c'est la bête qui poursuit.
 
@@ -493,8 +508,8 @@ outils/godot.sh --path . -- --betes --lieu foret            # la vitrine du best
 outils/godot.sh --path . -- --demo [a|b]                    # la démo de dix minutes (DEMO.md) ; node outils/demo.js reponses.txt : le compte des réponses
 outils/godot.sh --path . -- --tireur                        # proposer aussi le monde test du tireur à l'écran-titre (ses créatures ne viennent pas d'Orvane : rien n'est gardé ni envoyé)
 outils/film.sh /tmp/refuges -- --vitrine --lieu tireur --heure jour --refuges   # filmer une bête par refuge du profil de conduite (terrier, arbre, couvert, figée, envol, harde)
-outils/film.sh /tmp/cerveau -- --vitrine --lieu tireur --heure jour --duree 16 --cerveau evolue   # filmer le Babarot et son cerveau (ou : profil, imite)
-outils/godot.sh --headless --path . -- --essai --seulement arene-cerveau comparer tireur-59-l4 500   # l'arène du cerveau : le profil, l'imité, l'évolué (aussi : relever, evoluer, trace, chrono)
+outils/film.sh /tmp/cerveau -- --vitrine --lieu tireur --heure jour --duree 16 --cerveau evolue   # filmer le Tére et son cerveau (ou : profil, imite)
+outils/godot.sh --headless --path . -- --essai --seulement arene-cerveau comparer tireur-67-l23 500   # l'arène du cerveau : le profil, l'imité, l'évolué (aussi : relever, evoluer, trace, chrono)
 node outils/cerveau.js imiter <relevé.json> <imite.json>   # apprendre à imiter le profil ; ranger <lignée> <imite|evolue> <poids> : dans donnees/cerveaux.json
 ```
 

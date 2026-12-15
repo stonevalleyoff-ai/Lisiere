@@ -77,7 +77,7 @@ static func pour(b):
 	if not actif or variante == "" or b.role != "proie" or b.profil.is_empty():
 		return null
 	# (le monde test seulement ; le cerveau de l'époque qu'on joue : il a été fait pour le corps et le refuge que la lignée avait
-	# alors — il y a 54 millions d'années, le Babarot grimpait aux arbres)
+	# alors — dans les anciens mondes, le Babarot grimpait aux arbres il y a 54 millions d'années et s'envolait aujourd'hui)
 	if b.jeu == null or not bool(b.jeu.get("monde_test")):
 		return null
 	var x: Dictionary = poids_de(cle(str(b.id), int(b.jeu.donnees.epoque_test)), variante)

@@ -23,7 +23,7 @@ extends RefCounted
 #   arrêt), moins 120 si elle meurt (et elle ne mange plus ; à 40, le prix d'une épreuve passée à manger, les cerveaux
 #   apprenaient à ignorer le danger). Ces poids sont posés à la main.
 #
-#   UNE LIGNÉE, c'est une lignée à une époque : « tireur-59-l4@18 » (le Babarot il y a 18 millions d'années ; sans « @ » :
+#   UNE LIGNÉE, c'est une lignée à une époque : « tireur-67-l23@18 » (le Tére il y a 18 millions d'années ; sans « @ » :
 #   aujourd'hui). Une proie de jour ou de nuit : l'arène est à midi pour toutes — rien, dans la conduite d'une proie
 #   (scripts/bete.gd, scripts/profil.gd), ne dépend de l'heure.
 #
