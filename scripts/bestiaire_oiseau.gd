@@ -478,6 +478,14 @@ static func _huppe(p, crete: Dictionary, o: Vector2, hs: float, taille: float, l
 	var T: Dictionary = p.tons
 	var e: float = p.e
 	var h := hs * (0.4 + 0.9 * taille)
+	if str(crete.get("forme", "")) == "huppe":
+		# (une huppe de plumes souples, couchées vers l'arrière ; pennes du monde test du tireur)
+		var T2: Dictionary = p.tons
+		var hh := hs * (0.4 + 0.9 * taille)
+		for i in 5:
+			p.penne(o + Vector2(-hs * (0.05 + 0.07 * i), -hs * 0.42), Vector2.from_angle(lerpf(-2.0, -2.8, i / 4.0)), hh * (1.0 - 0.12 * absf(i - 1.5)), hh * 0.24,
+				T2["dos"].lerp(T2["accent"], 0.45), T2["accent"].darkened(0.2), Color(0, 0, 0, 0), 0.65)
+		return
 	if str(crete.get("forme", "lisse")) == "dentelee":
 		for i in 4:
 			var b := o + Vector2(hs * (0.12 - 0.14 * i), -hs * 0.4)
@@ -639,7 +647,11 @@ static func _bipede(p) -> void:
 		# (son tégument, quand le plan le dit — le monde test du tireur, outils/tireur.js : des plumes en rangs de parenthèses, des
 		# écailles en petits arcs, une peau nue ; une lignée d'Orvane ne le dit pas : le poil de l'échine, comme avant)
 		var teg := str(c.get("tegument", ""))
-		if teg == "" or teg == "poils":
+		var pelage := str(c.get("pelage", ""))
+		if pelage != "":
+			# (le revêtement que le plan dit : le monde test du tireur)
+			p.revetement(func(uu: float, vv: float) -> Vector2: return M * Vector2(0.06 + 0.86 * uu, -0.46 + 0.92 * vv), lt * 0.86, th, pelage, T["robe"])
+		elif teg == "" or teg == "poils":
 			p.poils(M * PackedVector2Array([Vector2(0.14, -0.36), Vector2(0.5, -0.42), Vector2(0.86, -0.32)]), th * 0.16, 2.2 - float(m["penche"]), 3.2)
 		elif teg != "peau" and L >= 48.0:
 			var d_teg := ""
@@ -662,6 +674,11 @@ static func _bipede(p) -> void:
 		_lourd(p, Planche.ferme(tronc, 1.0))
 		p.volume(Planche.ferme(tronc, 1.0), T["robe"], dedans, {"lourd": false, "cerne": 0.0})
 		p.cerne(Planche.ouvert(tronc.slice(1, 8)))
+	var pel := str(c.get("pelage", ""))
+	if pel == "long" or pel == "crin":
+		# (de longs poils, ou des plumes en crin, qui pendent sous le ventre)
+		p.frange(M * PackedVector2Array([Vector2(0.16, 0.36), Vector2(0.4, 0.46), Vector2(0.64, 0.46), Vector2(0.84, 0.36)]), th * (0.36 if pel == "long" else 0.28),
+			maxf(th * 0.12, 2.0), T["robe"].lerp(T["dos"], 0.3), PI * 0.5 + 0.3)
 
 	# --- le dessus : la cuisse, le bras proche, ce que porte le dos ---
 	p.calque("dessus")
@@ -720,7 +737,20 @@ static func _bout_de_queue(p, c: Dictionary, bout: Vector2, d: Vector2, th: floa
 		var z := bout + (d * l * 0.3 + Vector2(0.0, -l) if str(dard.get("forme", "courbe")) == "courbe" else d * l)
 		p.volume(Planche.ruban(PackedVector2Array([bout - d * th * 0.05, bout + d * l * 0.6 + Vector2(0.0, -l * 0.15), z]), maxf(e * 1.6, th * 0.16), e * 0.5), T["os"].darkened(0.1), Callable(), {"lourd": false, "cerne": 0.7, "plat": true})
 	var panache := _og(c, "panache")
-	if not panache.is_empty():
+	var f_pan := str(panache.get("forme", ""))
+	if f_pan == "roue" or f_pan == "plumet":
+		# (une queue de plumes ouverte, des pennes arrondies qui se recouvrent ; ou une longue plume souple)
+		var l3 := th * (0.5 + 0.9 * float(panache.get("taille", 0.5)))
+		var o3 := d.orthogonal()
+		if o3.y > 0.0:
+			o3 = -o3
+		if f_pan == "roue":
+			var traine := float(panache.get("taille", 0.5)) > 0.75
+			p.roue(bout, d, o3, l3, 9 if traine else 7, 0.95 if traine else 0.75, T["dos"].lerp(T["robe"], 0.35), T["dos"].darkened(0.25),
+				T["accent"] if traine else Color(0, 0, 0, 0))
+		else:
+			p.plumet(bout, d, l3 * 1.1, T["dos"].lerp(T["robe"], 0.3), T["accent"].lerp(T["dos"], 0.4))
+	elif not panache.is_empty():
 		var l2 := th * (0.5 + 0.9 * float(panache.get("taille", 0.5)))
 		var ouvert_ := 1.1 if str(panache.get("forme", "")) == "eventail" else 0.55
 		var dd := ""
@@ -815,7 +845,19 @@ static func _dos_bipede(p, c: Dictionary, m: Dictionary) -> void:
 	var t_crete := float(crete.get("taille", 0.0))
 	if crete.is_empty() and _og(c, "crete", "tete").is_empty():
 		t_crete = float(c.get("crete", 0.0))
-	if t_crete > 0.1:
+	if t_crete > 0.1 and str(crete.get("forme", "")) == "ecailleuse":
+		# (une crête d'écailles : de fines lames inclinées vers l'arrière, les plus hautes au garrot)
+		var h4 := th * (0.25 + 0.75 * t_crete)
+		var plein := ""
+		var lames := clampi(int(lt * 0.8 / (e * 3.4)), 4, 10)
+		for i in lames:
+			var x4 := lerpf(0.1, 0.9, (i + 0.5) / lames)
+			var q4: Vector2 = dos.call(x4)
+			var hh4: float = h4 * 0.72 * (0.3 + 0.7 * pow(sin(PI * x4), 0.8)) * p.r.randf_range(0.85, 1.1)
+			var w4 := lt * 0.68 / lames
+			plein += Planche.poly(PackedVector2Array([q4 - X * w4 * 0.55 - haut_ * th * 0.06, q4 + haut_ * hh4 - X * hh4 * 0.4, q4 + X * w4 * 0.55 - haut_ * th * 0.06]))
+		p.volume(plein, T["robe"].lerp(T["accent"], 0.3).lerp(T["dos"], 0.2), Callable(), {"lourd": false, "cerne": 0.6})
+	elif t_crete > 0.1:
 		var h2 := th * (0.25 + 0.75 * t_crete)
 		var pts := PackedVector2Array()
 		var n2 := 7
@@ -910,7 +952,16 @@ static func _tete_bipede(p, c: Dictionary, m: Dictionary) -> void:
 	if not crete.is_empty():
 		var h := hs * (0.35 + 0.8 * float(crete.get("taille", 0.5)))
 		var pc: PackedVector2Array
-		if str(crete.get("forme", "lisse")) == "dentelee":
+		if str(crete.get("forme", "")) == "huppe":
+			# (une huppe : quelques plumes souples couchées vers l'arrière)
+			for i in 5:
+				p.penne(o + Vector2(-hs * (0.05 + 0.07 * i), -hs * 0.4), Vector2.from_angle(lerpf(-2.0, -2.75, i / 4.0)), h * (1.0 - 0.12 * absf(i - 1.5)), h * 0.26,
+					T["dos"].lerp(T["accent"], 0.45), T["accent"].darkened(0.2), Color(0, 0, 0, 0), 0.65)
+		elif str(crete.get("forme", "")) == "casque":
+			# (un casque : une bosse d'os lisse, comme celle du casoar)
+			pc = PackedVector2Array([o + Vector2(hs * 0.3, -hs * 0.3), o + Vector2(hs * 0.1, -hs * 0.42 - h * 0.55), o + Vector2(-hs * 0.15, -hs * 0.42 - h * 0.7), o + Vector2(-hs * 0.4, -hs * 0.42 - h * 0.4), o + Vector2(-hs * 0.48, -hs * 0.24)])
+			p.volume(Planche.ferme(pc, 0.9), T["os"].lerp(T["dos"], 0.35), Callable(), {"lourd": false, "cerne": 0.85})
+		elif str(crete.get("forme", "lisse")) == "dentelee":
 			pc = PackedVector2Array([o + Vector2(-hs * 0.45, -hs * 0.2), o + Vector2(-hs * 0.4, -hs * 0.4 - h), o + Vector2(-hs * 0.18, -hs * 0.44 - h * 0.3), o + Vector2(-hs * 0.08, -hs * 0.44 - h * 0.9),
 				o + Vector2(hs * 0.1, -hs * 0.42 - h * 0.25), o + Vector2(hs * 0.2, -hs * 0.4 - h * 0.6), o + Vector2(hs * 0.34, -hs * 0.3)])
 			p.volume(Planche.poly(pc), T["accent"], Callable(), {"lourd": false, "cerne": 0.8})

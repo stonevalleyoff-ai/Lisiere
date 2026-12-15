@@ -41,7 +41,7 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const JEU = path.resolve(__dirname, '..'), arg = (nom, defaut) => { const i = process.argv.indexOf(nom); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : defaut; };
 const FOURRETOUT = path.resolve(arg('--fourretout', path.join(JEU, '..', 'Fourretout')));
-const GRAINES = arg('--graines', '95,22,59').split(',').map(Number).filter(Number.isFinite);
+const GRAINES = arg('--graines', '67,358,366').split(',').map(Number).filter(Number.isFinite);
 const SORTIE = path.resolve(JEU, arg('--sortie', 'donnees/tireur.json')), LIEU = 'tireur';
 if (!fs.existsSync(path.join(FOURRETOUT, 'tireur/tireur.js'))) { console.error(`Le tireur ne se trouve pas dans ${FOURRETOUT} (--fourretout <dossier>).`); process.exit(1); }
 const T = require(path.join(FOURRETOUT, 'tireur/tireur.js'));
@@ -187,25 +187,32 @@ function corpsDe(id, f, q, robe, m, M, regime, loc) {
   if ((x = orn('nasale'))) pose('cornes', x, { forme: 'droites', nombre: 1 });
   if ((x = orn('defenses'))) pose('defenses', x);
   if ((x = orn('collerette'))) pose('collerette', x, { forme: plumes ? 'frangee' : 'lisse' });
-  if ((x = orn('huppe'))) pose('crete', x, { place: 'tete', forme: 'dentelee' });
-  else if ((x = orn('casque'))) pose('crete', x, { place: 'tete', forme: 'lisse', k: 0.7 });
+  // (une huppe : des plumes couchées vers l'arrière ; un casque : une bosse d'os lisse, comme celle du casoar)
+  if ((x = orn('huppe'))) pose('crete', x, { place: 'tete', forme: 'huppe' });
+  else if ((x = orn('casque'))) pose('crete', x, { place: 'tete', forme: 'casque', k: 0.7 });
   if ((x = orn('aigrettes'))) pose('antennes', x, { forme: 'plumeuses' });
-  if ((x = orn('crete') || orn('criniere'))) pose('crete', x, { place: 'dos', forme: 'dentelee', k: x.type === 'criniere' ? 0.35 : 0.5 });
+  // (une crinière est du poil, sur la nuque et le garrot : dressée en brosse, ou tombante ; une crête, une rangée d'écailles)
+  if ((x = orn('criniere'))) pose('criniere', x, { place: 'cou', forme: x.forme === 'tombante' ? 'tombante' : 'dressee', k: 0.7 });
+  if ((x = orn('crete'))) pose('crete', x, { place: 'dos', forme: 'ecailleuse', k: 0.5 });
   else if ((x = orn('voile'))) pose('crete', x, { place: 'dos', forme: 'lisse', k: 0.8 });
   if ((x = orn('aileron'))) pose('nageoires', x, { place: 'dos', forme: 'voiles' });
   if ((x = orn('plaques'))) pose('plaques', x, { forme: 'triangles' });
-  if ((x = orn('piquants'))) pose('epines', x, { place: 'dos', forme: 'fines', nombre: 9 });
+  if ((x = orn('piquants'))) pose('epines', x, { place: 'dos', forme: 'piquants', nombre: 14 });
   if ((x = orn('cuirasse'))) pose('carapace', x, { forme: 'segmentee', k: 0.7 });
   const qt = robe.queue.type;
   // (un éventail se porte dressé : sur un quadrupède, Lisière dresse la queue quand elle est courte)
-  if (qt === 'eventail') { og.push({ type: 'panache', taille: robe.queue.traine ? 0.9 : 0.55, forme: 'eventail' }); if (forme === 'quadrupede') c.queue = Math.min(c.queue, 0.26); }
+  if (qt === 'eventail') { og.push({ type: 'panache', taille: robe.queue.traine ? 0.9 : 0.55, forme: 'roue' }); if (forme === 'quadrupede') c.queue = Math.min(c.queue, 0.26); }
   else if (qt === 'panache' || qt === 'touffe') og.push({ type: 'panache', taille: qt === 'panache' ? 0.6 : 0.35, forme: 'touffe' });
+  else if (qt === 'plumet') og.push({ type: 'panache', taille: 0.6, forme: 'plumet' });
   else if (qt === 'massue' || qt === 'pointes') og.push({ type: 'massue', taille: 0.5, forme: qt === 'pointes' ? 'cloutee' : 'ronde' });
   c.organes = og;
   // --- sa robe ---
   const motif = MOTIFS[robe.motif.type] || 'uni';
   c.motif = motif === 'uni' && robe.marques.some(mq => mq.type === 'masque') ? 'masque' : motif;
   c.tegument = robe.tegument;
+  // (la texture de ce tégument, que le tireur tire du climat et du corps : un poil ras, long, laineux, dur ; des plumes lisses,
+  // en duvet, en crin ; des écailles fines, carénées, en plaques ; une peau lisse, humide, plissée)
+  if (robe.couvert && robe.couvert.type) c.pelage = robe.couvert.type;
   const c0 = robe.couleurs;
   // (« accent » : la couleur vive du tireur, quand il en a tiré une ; elle teinte les crêtes, les éventails, les collerettes)
   c.couleurs = { robe: rvb(c0.flanc), sombre: rvb(c0.dos), ventre: rvb(c0.ventre), oeil: rvb(c0.iris), ...(robe.vif && c0.accent ? { accent: rvb(c0.accent) } : {}) };

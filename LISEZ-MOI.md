@@ -158,7 +158,7 @@ Tant que le monde publié n'a pas de mémoire, on l'essaie à la main : `-- --me
 
 ## Le monde test du tireur
 
-Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les créatures du tireur (dépôt Fourretout, `tireur/`), qui tire des plans de corps, les passe au filtre de la physique et leur donne une robe. Il tient dans un seul fichier, `donnees/tireur.json` (208 Ko) : trois mondes du tireur (graines 95, 22 et 59), à quatre époques de leur histoire. Aujourd'hui, 34 créatures, dont le jeu joue les 28 qui vont à pied ou en rampant et pèsent 200 g au moins (8 chassent). Le décor est emprunté à la lande gardée (ses axes, son temps, son herbier).
+Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les créatures du tireur (dépôt Fourretout, `tireur/`), qui tire des plans de corps, les passe au filtre de la physique et leur donne une robe. Il tient dans un seul fichier, `donnees/tireur.json` (234 Ko) : trois mondes du tireur (graines 67, 358 et 366), à quatre époques de leur histoire. Aujourd'hui, 36 créatures, dont le jeu joue les 27 qui vont à pied ou en rampant et pèsent 200 g au moins (8 chassent). Jusqu'en décembre 2026, c'étaient les graines 95, 22 et 59 : leurs créatures se ressemblaient trop (27 sur 28 en plumes, toutes avec une queue en éventail), d'où le changement (« Leur allure », plus bas). Le décor est emprunté à la lande gardée (ses axes, son temps, son herbier).
 
 **L'ouvrir** : `?tireur` au bout de l'adresse du jeu dans un navigateur, ou `-- --tireur` hors navigateur : l'écran-titre propose alors « Le monde test du tireur » à côté du monde d'Orvane, puis une ligne par époque d'avant. Sans cela, il ne se propose pas. Une partie qui s'y joue **ne se garde pas, n'entre ni au record ni au tableau des scores, et n'envoie rien à Orvane** (`scripts/principal.gd`, `monde_test` ; `scripts/lots.gd`) : un message le dit au réveil et à la fin.
 
@@ -166,16 +166,16 @@ Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les 
 
 | époque | créatures | que le jeu joue | chasseurs |
 | --- | --- | --- | --- |
-| il y a 54 millions d'années | 18 | 14 | 3 |
-| il y a 36 millions d'années | 24 | 18 | 4 |
-| il y a 18 millions d'années | 29 | 24 | 6 |
-| aujourd'hui | 34 | 28 | 8 |
+| il y a 54 millions d'années | 15 | 13 | 1 |
+| il y a 36 millions d'années | 24 | 19 | 2 |
+| il y a 18 millions d'années | 35 | 26 | 8 |
+| aujourd'hui | 36 | 27 | 8 |
 
-- **Une lignée garde son nom et son identifiant** d'une époque à l'autre (`tireur-<graine>-l<lignée>`) : seul son corps change. Des 14 lignées qui vont de la première époque à aujourd'hui, toutes ont au moins un réglage changé ; 7 ont changé de masse de plus d'un quart, 3 d'organes, 1 de forme (de six pattes à deux). Dans une même lignée, le corps bouge peu (l'écart médian sur `long` et `haut` est de 0,10) : les grands changements arrivent quand une branche part. La bête de 2,3 t d'aujourd'hui descend, par trois branches, d'une bête de 2 kg d'il y a 54 millions d'années.
+- **Une lignée garde son nom et son identifiant** d'une époque à l'autre (`tireur-<graine>-l<lignée>`) : seul son corps change. *Les chiffres de ce point et du suivant ont été mesurés sur les graines 95, 22 et 59 ; avec 67, 358 et 366, 4 lignées seulement vont de la première époque à aujourd'hui.* Des 14 lignées qui allaient de la première époque à aujourd'hui, toutes ont au moins un réglage changé ; 7 ont changé de masse de plus d'un quart, 3 d'organes, 1 de forme (de six pattes à deux). Dans une même lignée, le corps bouge peu (l'écart médian sur `long` et `haut` est de 0,10) : les grands changements arrivent quand une branche part. La bête de 2,3 t d'aujourd'hui descend, par trois branches, d'une bête de 2 kg d'il y a 54 millions d'années.
 - **Les 20 lignées nées depuis la première époque descendent toutes d'une bête de cette époque.** `plan.corps.tireur` le garde : `lignee`, `parent`, `naissance` (le pas), `ancetres` (de la survivante à la lignée mère), `pas` et `il_y_a`. Le carnet le dit sous chaque bête croisée (« descend de Rapire », « une survivante de l'extinction »).
 - **Une époque ne s'ajoute que si elle se joue** (une proie et un chasseur qui sort la nuit) : au tout début de l'histoire (il y a 57 millions d'années et avant), aucun chasseur n'est encore né.
 - **Le jeu** : l'époque choisie à l'écran-titre va dans `donnees.epoque_test` (`scripts/donnees.gd` : `epoques_test`, `instantane_test`, `lieux_test`) ; le lieu reste le même (`tireur`), avec les bêtes de ce moment-là.
-- **Ce que l'histoire change** par rapport au tirage direct d'avant : tout descend de deux survivants par monde, les plans de corps sont donc moins variés (5 parmi les bêtes jouées d'aujourd'hui, contre 10 ; 2 sortes de peau, contre 4), et 12 des 28 bêtes jouées ont six pattes.
+- **Ce que l'histoire change** par rapport au tirage direct d'avant : tout descend d'un ou deux survivants par monde, les plans de corps sont donc moins variés qu'un tirage direct (avec les graines 95, 22 et 59 : 5 parmi les bêtes jouées, contre 10 ; 2 sortes de peau, contre 4 ; 12 sur 28 à six pattes). Les graines 67, 358 et 366 ont été choisies parmi 400 pour corriger cela : leurs 27 bêtes jouées ont 5 formes (quadrupède à quatre ou six pattes, bipède, oiseau, serpent) et les 4 sortes de peau, et 6 seulement ont six pattes.
 
 **Chaque créature est traduite en plan de corps de Lisière** (`outils/tireur.js`) : elle arrive comme une lignée d'Orvane, avec une forme du jeu (`quadrupede`, `bipede`, `oiseau`, `serpent`), ses réglages (`long`, `haut`, `cou`, `tete`, `museau`, `oreilles`, `queue`), ses organes, son motif et ses couleurs. Ce sont donc les formes du jeu qui la dessinent (`scripts/bestiaire_*.gd`), à la même encre et aux mêmes proportions que les bêtes d'Orvane, et `scripts/bete.gd` la fait marcher comme elles.
 
@@ -183,15 +183,26 @@ Un lieu à part, pour essayer des bêtes qui **ne viennent pas d'Orvane** : les 
 - **Les proportions** : le squelette du tireur est celui d'un vrai animal (petite tête, long cou, longues pattes fines), le trait de Lisière est forcé (grosse tête, corps ramassé, pattes fortes). On ne garde donc du tireur que **le rang** de chaque mesure parmi ses créatures (les lignées de 100 mondes, à cinq moments de leur histoire : `--reference`), et on lui donne le réglage de même rang chez les lignées d'Orvane de la même forme (`donnees/biomes/`). La créature aux plus longues pattes du tireur a les pattes des plus hautes bêtes d'Orvane. Un tronc très court ne reçoit pas des pattes ou un cou qu'aucune lignée d'Orvane de cette longueur ne porte. Le banc vérifie qu'aucun réglage ne sort de ce que portent les bêtes d'Orvane.
 - **La robe** : les couleurs du tireur (flanc, dos, ventre, iris), son dessin ramené aux motifs du jeu (rayures, taches, bandes, masque, uni), ses ornements traduits en organes du jeu (cornes, bois, corne nasale, défenses, collerette, huppe, crête, voile, plaques, piquants, cuirasse, éventail, panache, massue, ailes, nageoires). `plan.corps.tireur` garde ce que le tireur a tiré, pour mémoire : sa graine, son plan, les os de chaque membre, ses mesures et leur rang, le texte de sa robe.
 
-**Ce que les formes du jeu ont appris pour lui**, quatre réglages qu'aucune lignée d'Orvane ne porte, et sans lesquels rien ne change (les planches des neuf lieux gardés sont identiques au pixel près, avant et après) :
+**Ce que les formes du jeu ont appris pour lui**, des réglages qu'aucune lignée d'Orvane ne porte, et sans lesquels rien ne change (les planches des neuf lieux gardés étaient identiques au pixel près, avant et après ; depuis « Leur allure », seule la fin des pattes change chez les bêtes d'Orvane) :
 
 - `corps.paires: 3` : une troisième paire de pattes sur un quadrupède (`scripts/bestiaire_quadrupede.gd`) ;
 - `corps.tegument` (`poils`, `plumes`, `ecailles`, `peau`) : ce qui couvre le corps, quelle que soit la tête (quadrupède, bipède, serpent) ;
 - l'organe `bec` (`droit`, `crochu`) : un bec sur une tête de quadrupède ou de bipède ;
-- `corps.couleurs.accent` : la couleur vive du tireur, quand il en a tiré une, sur les crêtes, les éventails et les collerettes (`scripts/bestiaire.gd`, `tons`).
+- `corps.couleurs.accent` : la couleur vive du tireur, quand il en a tiré une, sur les crêtes, les éventails et les collerettes (`scripts/bestiaire.gd`, `tons`) ;
+- `corps.pelage`, les organes `criniere` et les formes `roue`, `plumet`, `ecailleuse`, `huppe`, `casque` (« Leur allure », ci-dessous).
+
+**Leur allure** (décembre 2026). Sur la planche des créatures jouées, elles se ressemblaient trop, à côté des bêtes d'Orvane : presque toutes en plumes, une queue en éventail qui faisait un râteau, une crête en piquants, des épaules en boules. Ce qui a changé :
+
+- **Les graines** : 67, 358 et 366, choisies parmi 400 pour la variété de leurs créatures jouées (voir le tableau). Ce sont de nouvelles lignées : leurs cerveaux ont été réentraînés (`donnees/cerveaux.json`, `outils/cerveaux.js`).
+- **Le revêtement** : le tireur tire maintenant sa texture (`tireur/apparence.js`, `couvert.type`), que l'export met dans `corps.pelage` et que `Planche.revetement` dessine dans le corps (`scripts/bestiaire_planche.gd`) : un poil ras ou velouté (un reflet, presque pas de trait), moyen, long (des mèches et une frange sous le ventre), laineux (des boucles), dur (une brosse de soies sur l'échine, comme un sanglier) ; des plumes lisses, en duvet, en crin (qui pendent) ; des écailles fines, carénées (des chevrons à arête), en plaques (des écussons) ; une peau lisse, humide (des reflets), plissée. Sur les créatures d'aujourd'hui et des trois époques d'avant : 18 peaux lisses, 16 plumages lisses, 15 écailles fines, 14 carénées, 12 poils moyens, 10 veloutés, 5 ras, 5 lisses de nageur, 5 écailles en plaques, 4 peaux humides, 3 poils durs, 2 longs, 1 peau plissée.
+- **Les queues** : l'éventail du tireur devient une `roue`, des pennes arrondies qui se recouvrent (ocellées, sur la traîne d'un mâle), à la place des six brins en râteau ; une queue peut aussi porter un `plumet`, une longue plume souple (`Planche.roue`, `Planche.plumet`). L'éventail d'Orvane ne change pas.
+- **Les crêtes** : la crête du tireur, une rangée d'écailles, devient `ecailleuse` : de fines lames inclinées vers l'arrière, de la couleur du corps, en nombre selon la taille de la bête (comme un iguane), à la place des huit grandes dents vives ; une `huppe` de tête est faite de plumes souples, un `casque` est une bosse d'os lisse ; une `criniere` pousse le long de la nuque, dressée ou tombante.
+- **Les jonctions** : le dernier morceau d'une patte s'arrête au sol, sous le pied ; son bout arrondi dépassait sous le sabot, qui semblait posé trop haut (`Planche._morceaux`). Cela vaut pour toutes les bêtes : sur la planche de la lande et de la forêt, 3 668 pixels sur 11,5 millions changent chez les bêtes d'Orvane. Chez une créature du tireur, le haut de la patte se fond dans le flanc d'un seul ton, sans la boule modelée qui faisait trois épaules côte à côte sur un corps à six pattes (`_dessus`, `m.tireur`).
+
+Les couleurs restent celles que le tireur tire, assourdies aux pigments du jeu : surtout des bruns, des gris et des verts. Rien n'a été comparé à de vrais animaux, et personne n'a encore joué avec ces créatures.
 
 ```
-node outils/tireur.js [--graines 95,22,59] [--epoques 54,36,18,0] [--decor lande] [--reference 100] [--fourretout ../Fourretout]   # refaire donnees/tireur.json (il faut le dépôt Fourretout à côté ; une dizaine de secondes)
+node outils/tireur.js [--graines 67,358,366] [--epoques 54,36,18,0] [--decor lande] [--reference 100] [--fourretout ../Fourretout]   # refaire donnees/tireur.json (il faut le dépôt Fourretout à côté ; une dizaine de secondes)
 outils/godot.sh --path . -- --tireur                         # jouer : l'écran-titre propose le monde test, époque par époque
 outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu tireur [--epoque 36] --tout --sortie /tmp/tireur   # toutes ses créatures en une image
 outils/godot.sh --path . -- --betes --lieu tireur [--epoque 36] --figees --image /tmp/tireur   # celles que le jeu joue, dans le vrai jeu

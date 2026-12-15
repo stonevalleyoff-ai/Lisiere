@@ -77,10 +77,10 @@ const GANACHE := 11
 # les organes d'Orvane : où ils vont et sous quelle forme, quand la lignée ne le dit pas
 const PLACES := {"cornes": "tete", "defenses": "tete", "crete": "tete", "collerette": "tete", "antennes": "tete", "trompe": "tete", "ailes": "flancs",
 	"nageoires": "flancs", "carapace": "dos", "plaques": "dos", "epines": "dos", "massue": "queue", "aiguillon": "queue", "panache": "queue",
-	"pinces": "avant", "mains": "avant", "bec": "tete"}
+	"pinces": "avant", "mains": "avant", "bec": "tete", "criniere": "cou"}
 const FORMES := {"cornes": "recourbees", "defenses": "recourbees", "crete": "lisse", "collerette": "lisse", "antennes": "fines", "trompe": "courte",
 	"ailes": "plumes", "nageoires": "courtes", "carapace": "bombee", "plaques": "triangles", "epines": "fines", "massue": "ronde",
-	"aiguillon": "droit", "panache": "touffe", "pinces": "fines", "mains": "agiles", "bec": "droit"}
+	"aiguillon": "droit", "panache": "touffe", "pinces": "fines", "mains": "agiles", "bec": "droit", "criniere": "dressee"}
 const NOMBRES := {"cornes": 2, "plaques": 5, "epines": 7}
 # la largeur du cou là où il rejoint la tête, au moins (en tailles de crâne)
 const COU_A_LA_TETE := 0.7
@@ -107,6 +107,8 @@ class Mesures:
 	var chasseur := false
 	var poilu := true
 	var tegument := ""          # « poils », « plumes », « ecailles », « peau » quand le plan le dit ; sinon sa famille en décide
+	var tireur := false         # une créature du monde test du tireur (son plan porte « tireur »)
+	var pelage := ""            # son revêtement, quand le plan le dit (le monde test du tireur : « long », « rude », « carenees »…)
 	var paires := 2             # les paires de pattes : 2, ou 3 quand le plan le dit (« paires »)
 	var prend := false
 	var famille := "brouteur"
@@ -441,6 +443,8 @@ static func _mesurer(p: Planche, u: float, dx: float, e: float) -> Mesures:
 	m.tegument = str(c.get("tegument", ""))
 	if m.tegument != "":
 		m.poilu = m.tegument == "poils"
+	m.pelage = str(c.get("pelage", ""))
+	m.tireur = c.has("tireur")
 	m.paires = 3 if int(c.get("paires", 2)) >= 3 else 2
 	m.l_oreille = m.hs * (0.28 + 1.05 * m.oreilles * (1.2 if m.oreilles > 0.4 else 1.0))
 	if m.famille in ["lezard", "croco", "loutre"]:
@@ -1045,7 +1049,14 @@ static func _bout_de_queue(p: Planche, m: Mesures, haut: PackedVector2Array, bas
 	var panache := m.og("panache")
 	if not panache.is_empty():
 		var lp := th * (0.5 + 0.9 * float(panache["taille"]))
-		if panache["forme"] == "eventail":
+		if panache["forme"] == "roue":
+			# (une queue de plumes ouverte : des pennes arrondies qui se recouvrent ; la traîne d'un mâle est ocellée)
+			var traine := float(panache["taille"]) > 0.75
+			p.roue(bout, t, o, lp, 9 if traine else 7, 0.95 if traine else 0.75, T["dos"].lerp(T["robe"], 0.35), T["dos"].darkened(0.25),
+				T["accent"] if traine else Color(0, 0, 0, 0))
+		elif panache["forme"] == "plumet":
+			p.plumet(bout, t, lp * 1.1, T["dos"].lerp(T["robe"], 0.3), T["accent"].lerp(T["dos"], 0.4))
+		elif panache["forme"] == "eventail":
 			# (un éventail de longues plumes, ouvert vers le haut)
 			var brins := 6
 			for i in brins:
@@ -1085,10 +1096,27 @@ static func _sur_le_dos(p: Planche, m: Mesures, sil: PackedVector2Array) -> void
 	var th := m.th
 	var fond := Vector2(0.0, th * 0.12)
 	p.calque("corps")
+	if m.pelage == "rude" and m.og("crete", "dos").is_empty():
+		# (un pelage dur : une brosse de soies sur l'échine, comme un sanglier)
+		var echine := PackedVector2Array()
+		for i in 9:
+			echine.append(_dos(m, sil, 0.18 + 0.8 * i / 8.0) + Vector2(0.0, th * 0.06))
+		p.soies(echine, th * 0.24, maxf(th * 0.07, 1.6), T["dos"].lerp(T["encre"], 0.15), -0.55)
 	var crete := m.og("crete", "dos")
 	if not crete.is_empty():
 		var h := th * (0.3 + 0.9 * float(crete["taille"]))
-		if crete["forme"] == "dentelee":
+		if crete["forme"] == "ecailleuse":
+			# (une crête d'écailles : de fines lames inclinées vers l'arrière, les plus hautes au garrot, comme un iguane)
+			var lames := clampi(int(m.lt * 0.85 / (e * 3.4)), 4, 11)
+			var plein := ""
+			for i in lames:
+				var s := lerpf(0.1, 0.94, (i + 0.5) / lames)
+				var hh := h * 0.72 * (0.3 + 0.7 * pow(sin(PI * clampf(s * 0.9 + 0.05, 0.0, 1.0)), 0.8)) * p.r.randf_range(0.85, 1.1)
+				var pied := _dos(m, sil, s) + fond
+				var w := m.lt * 0.7 / lames
+				plein += Planche.poly(PackedVector2Array([pied + Vector2(-w * 0.55, 0.0), pied + Vector2(-w * 0.15 - hh * 0.4, -hh - fond.y), pied + Vector2(w * 0.55, 0.0)]))
+			p.volume(plein, T["robe"].lerp(T["accent"], 0.3).lerp(T["dos"], 0.2), Callable(), {"lourd": false, "cerne": 0.6})
+		elif crete["forme"] == "dentelee":
 			# (une rangée de piquants, plus hauts aux épaules)
 			var dents := 8
 			var pts := PackedVector2Array([_dos(m, sil, 0.1) + fond])
@@ -1309,7 +1337,14 @@ static func _corps(p: Planche, m: Mesures, sil: PackedVector2Array) -> void:
 			for i in range(1, haut.size() - 1):
 				filet.append(haut[i] + Vector2(-e * 0.4, e * 1.5))
 			p.tracer(Planche.ouvert(filet), e * 0.8, T["lumiere"], 0.5)
-		if m.poilu:
+		if m.pelage != "":
+			# (le revêtement que le plan dit : le monde test du tireur)
+			var x0 := m.xr + lt * 0.08
+			var x1 := m.xa - lt * 0.04
+			p.revetement(func(u: float, v: float) -> Vector2:
+				var x := lerpf(x0, x1, u)
+				return Vector2(x, m.top + m.yy(x) + v * th), x1 - x0, th, m.pelage, T["robe"])
+		elif m.poilu:
 			# le poil de l'échine, le pli du flanc
 			var echine := PackedVector2Array()
 			for i in range(1, haut.size()):
@@ -1325,6 +1360,14 @@ static func _corps(p: Planche, m: Mesures, sil: PackedVector2Array) -> void:
 		_forme(p, sil, 1.0, 0, m.i_qb, T["robe"], dedans)
 	else:
 		p.volume(Planche.ferme(sil, 1.0), T["robe"], dedans)
+	if m.pelage == "long" or m.pelage == "crin":
+		# (de longs poils, ou des plumes en crin, qui pendent sous le ventre)
+		var bas2 := sil.slice(m.i_nb, m.i_qb + 1)
+		var frange := PackedVector2Array()
+		for i in range(int(bas2.size() * 0.15), int(bas2.size() * 0.88)):
+			frange.append(bas2[i] + Vector2(0.0, -th * 0.08))
+		if frange.size() >= 2:
+			p.frange(frange, th * (0.34 if m.pelage == "long" else 0.26), maxf(th * 0.12, 2.0), T["robe"].lerp(T["dos"], 0.3), PI * 0.5 + 0.3)
 	if m.poilu and (m.carn or m.chasseur) and m.og("carapace").is_empty() and m.og("crete", "dos").is_empty():
 		# (le poil hérissé du garrot : un chasseur)
 		var g := sil[m.i_nh - 1]
@@ -1379,6 +1422,17 @@ static func _dessus(p: Planche, m: Mesures, sil: PackedVector2Array) -> void:
 		var hanche := pts[0]
 		var d := (pts[1] - pts[0]).normalized()
 		var r := w0 * 0.5 + e * 0.9
+		if m.tireur:
+			# (une créature du tireur : le haut de la patte se fond dans le flanc, d'un seul ton, sans boule modelée ; le muscle n'est
+			# qu'un trait léger. Avec trois paires de pattes, trois boules côte à côte faisaient des épaules mal jointes)
+			var nappe := Planche.ellipse(hanche - d * w0 * 0.2, r * 1.3, r * 1.05, 10, 0.0)
+			p.volume(Planche.ferme(nappe, 1.0), T["robe"], func():
+				_peindre_motif(p, m), {"cerne": 0.0, "lourd": false, "plat": true})
+			var arc2 := PackedVector2Array()
+			for i in 4:
+				arc2.append(hanche + d.rotated(-PI * 0.62 - i * (0.3 if devant else 0.34)) * w0 * 0.52)
+			p.tracer(Planche.ouvert(arc2), e * 0.6, T["encre"], 0.45)
+			continue
 		# (le haut de la patte se fond dans le corps : un rond de la robe, modelé, sans cerne)
 		var rond := Planche.ellipse(hanche - d * w0 * 0.08, r * 1.04, r * 1.08, 10, d.angle())
 		p.volume(Planche.ferme(rond, 1.0), T["robe"], func():
@@ -1581,6 +1635,18 @@ static func _cou_et_tete(p: Planche, m: Mesures, sil: PackedVector2Array) -> voi
 	if m.poilu and (m.carn or m.chasseur) and long_gorge > m.wb * 0.5:
 		# (le poil du poitrail)
 		_meches(p, cou[5].lerp(nb, 0.15), cou[5].lerp(nb, 0.9), 3, m.wb * 0.2, m.dir.angle() + 2.0, T["robe"].lerp(T["ventre"], 0.45))
+	var criniere := m.og("criniere")
+	if not criniere.is_empty():
+		# (une crinière le long de la nuque : dressée en brosse, ou tombante sur le côté du cou)
+		var crin := PackedVector2Array()
+		for i in 7:
+			var k := i / 6.0
+			crin.append(nuque.lerp(nh, k) - m.nrm * m.wb * 0.04 + (cou[1] - nh.lerp(nuque, 0.5)) * sin(PI * k) * 0.9)
+		var tc := 0.5 + float(criniere["taille"])
+		if criniere["forme"] == "tombante":
+			p.frange(crin, m.wb * 0.42 * tc, maxf(m.wb * 0.16, 2.0), T["dos"].lerp(T["robe"], 0.25), PI * 0.5 + 0.55)
+		else:
+			p.soies(crin, m.wb * 0.3 * tc, maxf(m.wb * 0.08, 1.6), T["dos"].lerp(T["robe"], 0.2), -0.35)
 	_tete(p, m, P)
 
 
@@ -1914,6 +1980,21 @@ static func _antennes(p: Planche, m: Mesures, o: Dictionary) -> void:
 static func _crete_de_tete(p: Planche, m: Mesures, o: Dictionary) -> void:
 	var T: Dictionary = p.tons
 	var h := 0.3 + 0.8 * float(o["taille"])
+	if o["forme"] == "huppe":
+		# (une huppe : quelques plumes souples plantées sur le crâne, couchées vers l'arrière)
+		var racine := m.tp(-0.08, -0.4)
+		for i in 5:
+			var a := lerpf(-2.0, -2.75, i / 4.0) + m.incl
+			p.penne(racine + (m.tp(-0.06 * i, -0.4) - m.tp(0.0, -0.4)), Vector2.from_angle(a), m.hs * h * (1.0 - 0.12 * absf(i - 1.5)), m.hs * h * 0.26,
+				T["dos"].lerp(T["accent"], 0.45), T["accent"].darkened(0.2), Color(0, 0, 0, 0), 0.65)
+		return
+	if o["forme"] == "casque":
+		# (un casque : une bosse d'os lisse sur le crâne, comme celle du casoar)
+		var pts := PackedVector2Array([m.tp(0.3, -0.3), m.tp(0.12, -0.42 - h * 0.55), m.tp(-0.14, -0.42 - h * 0.7), m.tp(-0.38, -0.42 - h * 0.4), m.tp(-0.46, -0.26)])
+		p.volume(Planche.ferme(pts, 0.9), T["os"].lerp(T["dos"], 0.35), func():
+			p.tracer(Planche.ouvert(PackedVector2Array([m.tp(0.12, -0.42 - h * 0.4), m.tp(-0.12, -0.42 - h * 0.58), m.tp(-0.3, -0.42 - h * 0.34)])), maxf(0.8, m.hs * 0.06), Planche.clair(T["os"]), 0.6),
+			{"lourd": false, "cerne": 0.85})
+		return
 	var creux := 0.0
 	if o["forme"] == "dentelee":
 		creux = 0.75

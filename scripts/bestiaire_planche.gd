@@ -284,6 +284,243 @@ func taches(zone: Rect2, m: int, r0: float, r1: float, c: Color, a := 0.6) -> vo
 	aplat(d, c, a)
 
 
+# --- les queues de plumes et les revêtements du monde test du tireur (outils/tireur.js : panache « roue », « plumet » ; corps.pelage).
+# Une lignée d'Orvane n'en a pas : rien de ceci ne la touche ---
+
+# un point d'une ligne brisée, à la fraction s de sa longueur
+static func le_long(ligne: PackedVector2Array, s: float) -> Vector2:
+	var tot := 0.0
+	for i in ligne.size() - 1:
+		tot += ligne[i].distance_to(ligne[i + 1])
+	var x := clampf(s, 0.0, 1.0) * tot
+	for i in ligne.size() - 1:
+		var l := ligne[i].distance_to(ligne[i + 1])
+		if x <= l or i == ligne.size() - 2:
+			return ligne[i].lerp(ligne[i + 1], clampf(x / maxf(l, 0.001), 0.0, 1.0))
+		x -= l
+	return ligne[ligne.size() - 1]
+
+
+# une penne : une plume au bout arrondi, de sa racine vers v ; sa tige, sa barre sombre au bout, un ocelle si on le donne
+func penne(r0: Vector2, v: Vector2, long: float, larg: float, teinte: Color, bord: Color, ocelle := Color(0, 0, 0, 0), k := 0.7) -> void:
+	var o := v.orthogonal()
+	var bout := r0 + v * long
+	var pts := PackedVector2Array([r0 + o * larg * 0.16, r0 + v * long * 0.38 + o * larg * 0.44, r0 + v * long * 0.8 + o * larg * 0.5, bout,
+		r0 + v * long * 0.8 - o * larg * 0.5, r0 + v * long * 0.38 - o * larg * 0.44, r0 - o * larg * 0.16])
+	volume(ferme(pts, 0.9), teinte, func():
+		aplat(ferme(ellipse(bout - v * long * 0.04, long * 0.15, larg * 0.62, 8, v.angle()), 1.0), bord, 0.7)
+		if ocelle.a > 0.0:
+			var c := bout - v * long * 0.24
+			aplat(ferme(ellipse(c, larg * 0.24, larg * 0.2, 8, v.angle()), 1.0), tons["encre"], 0.85)
+			aplat(ferme(ellipse(c, larg * 0.15, larg * 0.12, 8, v.angle()), 1.0), ocelle, 1.0)
+		if L >= 44.0:
+			tracer("M%s L%s" % [pt(r0), pt(r0 + v * long * 0.86)], maxf(0.45, e * 0.4), tons["encre"], 0.4),
+		{"lourd": false, "cerne": k})
+
+
+# une queue de plumes ouverte : n pennes arrondies qui se recouvrent, des bords vers le milieu, plus ouverte vers le haut que vers
+# le bas (o : le côté du haut, quand la queue file vers l'arrière). La traîne d'un mâle est plus longue et ocellée
+func roue(bout: Vector2, t: Vector2, o: Vector2, long: float, n: int, ouvert_: float, teinte: Color, bord: Color, ocelle := Color(0, 0, 0, 0)) -> void:
+	var ordre := []
+	for i in n:
+		ordre.append(i)
+	var mid := (n - 1) * 0.5
+	ordre.sort_custom(func(a, b): return absf(a - mid) > absf(b - mid))
+	for i in ordre:
+		var a := lerpf(-ouvert_, ouvert_ * 0.55, float(i) / maxf(n - 1, 1))
+		var v := (t * cos(a) - o * sin(a)).normalized()
+		if v.y > 0.25:
+			v = Vector2(v.x, 0.25).normalized()
+		var d := absf(i - mid) / maxf(mid, 1.0)
+		var l := long * (1.0 - 0.2 * d) * r.randf_range(0.95, 1.04)
+		penne(bout - t * long * 0.06, v, l, l * 0.3, teinte.lerp(bord, 0.18 * d), bord, ocelle)
+
+
+# un plumet : une longue plume souple au bout de la queue, sa tige qui ploie vers le haut, ses barbes inégales
+func plumet(bout: Vector2, t: Vector2, long: float, teinte: Color, bord: Color) -> void:
+	var haut := Vector2(0.0, -1.0)
+	var tige := PackedVector2Array([bout, bout + t * long * 0.36 + haut * long * 0.04, bout + t * long * 0.72 + haut * long * 0.15, bout + t * long * 0.94 + haut * long * 0.34])
+	var a := PackedVector2Array()
+	var b := PackedVector2Array()
+	var barbes := ""
+	for i in 10:
+		var s := i / 9.0
+		var q := le_long(tige, s)
+		var d := (le_long(tige, minf(s + 0.04, 1.0)) - le_long(tige, maxf(s - 0.04, 0.0))).normalized()
+		var o := d.orthogonal()
+		var w := long * 0.2 * sqrt(clampf(s * 1.1 + 0.05, 0.0, 1.0)) * sqrt(1.0 - 0.8 * s)
+		a.append(q + o * w * r.randf_range(0.85, 1.12))
+		b.append(q - o * w * r.randf_range(0.85, 1.12))
+		if i > 0 and i < 9:
+			barbes += "M%s L%s M%s L%s" % [pt(q), pt(q + (o + d * 0.6).normalized() * w * 0.95), pt(q), pt(q + (-o + d * 0.6).normalized() * w * 0.95)]
+	b.reverse()
+	var bord_ := a + b
+	volume(ferme(bord_, 0.8), teinte, func():
+		aplat(ferme(ellipse(le_long(tige, 0.9), long * 0.14, long * 0.09, 8, t.angle()), 1.0), bord, 0.55)
+		if L >= 44.0:
+			tracer(barbes, maxf(0.4, e * 0.35), tons["encre"], 0.35)
+		tracer(ouvert(tige, 0.8), maxf(0.45, e * 0.45), tons["encre"], 0.5),
+		{"lourd": false, "cerne": 0.6})
+
+
+# une frange de longs poils qui pend sous une ligne (un ventre, une gorge) : des mèches inégales, vers « vers »
+func frange(ligne: PackedVector2Array, long: float, pas: float, teinte: Color, vers := PI * 0.5) -> void:
+	if L < 44.0:
+		return
+	var plein := ""
+	var bord := ""
+	for i in ligne.size() - 1:
+		var m := maxi(1, int(ligne[i].distance_to(ligne[i + 1]) / maxf(pas, 1.0)))
+		var t := (ligne[i + 1] - ligne[i]).normalized()
+		for j in m:
+			var c := ligne[i].lerp(ligne[i + 1], (j + 0.5) / m)
+			var v := Vector2.from_angle(vers + r.randf_range(-0.18, 0.18))
+			var l := long * r.randf_range(0.6, 1.2)
+			var g := c - t * pas * 0.7
+			var dd := c + t * pas * 0.7
+			var pointe := c + v * l + t * pas * 0.3
+			plein += "M%s Q%s %s Q%s %sZ" % [pt(g - v * pas * 0.4), pt(g + v * l * 0.6), pt(pointe), pt(dd + v * l * 0.5), pt(dd - v * pas * 0.4)]
+			bord += "M%s Q%s %s Q%s %s" % [pt(g), pt(g + v * l * 0.6), pt(pointe), pt(dd + v * l * 0.5), pt(dd)]
+	aplat(plein, teinte)
+	tracer(bord, e * 0.6, tons["encre"], 0.8)
+
+
+# des soies : une brosse de crins raides dressés le long d'une ligne (l'échine d'un sanglier), plus hauts au milieu
+func soies(ligne: PackedVector2Array, long: float, pas: float, teinte: Color, penche := -0.4) -> void:
+	if L < 40.0:
+		return
+	var plein := ""
+	var bord := ""
+	var tot := ligne.size() - 1
+	for i in tot:
+		var m := maxi(1, int(ligne[i].distance_to(ligne[i + 1]) / maxf(pas, 1.0)))
+		var t := (ligne[i + 1] - ligne[i]).normalized()
+		var o := t.orthogonal()
+		if o.y > 0.0:
+			o = -o
+		for j in m:
+			var s := (i + (j + 0.5) / m) / tot
+			var c := ligne[i].lerp(ligne[i + 1], (j + 0.5) / m)
+			var l := long * (0.45 + 0.55 * sin(PI * s)) * r.randf_range(0.75, 1.2)
+			var pointe := c + o.rotated(penche + r.randf_range(-0.15, 0.15)) * l
+			plein += "M%s L%s L%sZ" % [pt(c - t * pas * 0.3), pt(pointe), pt(c + t * pas * 0.3)]
+			bord += "M%s L%s L%s" % [pt(c - t * pas * 0.3), pt(pointe), pt(c + t * pas * 0.3)]
+	aplat(plein, teinte)
+	tracer(bord, e * 0.55, tons["encre"], 0.85)
+
+
+# le revêtement d'un corps, dans le « dedans » de son volume. « ou » rend un point du corps : u le long du corps (0 : la croupe,
+# 1 : l'épaule), v du dos (0) au ventre (1) ; « long » : sa longueur en pixels. pelage : la valeur de plan.corps.pelage
+func revetement(ou: Callable, long: float, haut_: float, pelage: String, teinte: Color) -> void:
+	if L < 40.0:
+		return
+	var encre: Color = tons["encre"]
+	var w := maxf(0.45, e * 0.42)
+	var d := ""
+	match pelage:
+		"long", "laineux", "rude", "moyen", "ras", "velours":
+			var n_: int = {"long": 4, "laineux": 0, "rude": 4, "moyen": 3, "ras": 1, "velours": 0}[pelage]
+			var l_: float = haut_ * {"long": 0.42, "rude": 0.16, "moyen": 0.2, "ras": 0.1}.get(pelage, 0.0)
+			var pente: float = {"long": 0.55, "rude": 1.25, "moyen": 0.8, "ras": 0.5}.get(pelage, 0.0)
+			for rang in n_:
+				var v := 0.14 + 0.2 * rang
+				var m := int(long / maxf(haut_ * (0.22 if pelage == "long" else 0.16), 2.0))
+				for j in m:
+					var u := (j + r.randf_range(0.2, 0.8)) / m
+					var q: Vector2 = ou.call(u, v + r.randf_range(-0.05, 0.05))
+					var q2: Vector2 = ou.call(maxf(u - 0.04, 0.0), v + 0.1)
+					var dir := (q2 - q).normalized().rotated(-0.35 + pente * 0.3) if q2 != q else Vector2.LEFT
+					d += "M%s q%s %s" % [pt(q), pt(dir * l_ * 0.5 + Vector2(0.0, l_ * 0.15)), pt(dir * l_ * r.randf_range(0.7, 1.15))]
+			if pelage == "laineux":
+				var pas := maxf(haut_ * 0.16, 3.0)
+				var rang2 := 0
+				var v2 := 0.06
+				while v2 < 0.92:
+					var m2 := int(long / pas)
+					for j in m2:
+						var q3: Vector2 = ou.call((j + (0.5 if rang2 % 2 == 0 else 1.0)) / m2, v2) + Vector2(r.randf_range(-0.6, 0.6), r.randf_range(-0.6, 0.6))
+						var rr := pas * 0.34 * r.randf_range(0.8, 1.15)
+						d += "M%s a%s %s 0 1 1 %s %s" % [pt(q3 + Vector2(-rr, 0.0)), n(rr), n(rr), n(rr * 1.5), n(rr * 0.5)]
+					v2 += 0.17
+					rang2 += 1
+			if pelage == "ras" or pelage == "velours":
+				# (un poil court luit : un reflet le long du flanc)
+				var lum := PackedVector2Array()
+				for j in 6:
+					lum.append(ou.call(0.15 + 0.14 * j, 0.24))
+				tracer(ouvert(lum), maxf(1.0, haut_ * 0.12), clair(clair(teinte)), 0.4)
+			tracer(d, w, encre, 0.42 if pelage != "long" else 0.5)
+		"duvet", "lisses", "crin":
+			var pas3 := maxf(haut_ * (0.22 if pelage == "duvet" else 0.3), 2.6)
+			for rang3 in (4 if pelage == "duvet" else 3):
+				var v3 := 0.12 + 0.19 * rang3
+				var m3 := int(long / pas3)
+				for j in m3:
+					var q4: Vector2 = ou.call((j + 0.5 * (rang3 % 2) + 0.5) / m3, v3)
+					var u2: Vector2 = ou.call(minf((j + 0.5 * (rang3 % 2) + 0.5) / m3 + 0.03, 1.0), v3) - q4
+					var x := u2.normalized() if u2.length() > 0.01 else Vector2.RIGHT
+					var y := x.orthogonal()
+					if y.y < 0.0:
+						y = -y
+					if pelage == "crin":
+						d += "M%s q%s %s" % [pt(q4), pt(-x * pas3 * 0.3 + y * pas3 * 0.3), pt(-x * pas3 * 0.5 + y * pas3 * 0.9)]
+					elif pelage == "duvet":
+						d += "M%s a%s %s 0 0 0 %s" % [pt(q4 - y * pas3 * 0.28), n(pas3 * 0.3), n(pas3 * 0.3), pt(y * pas3 * 0.56)]
+					else:
+						d += "M%s Q%s %s" % [pt(q4 - y * pas3 * 0.3), pt(q4 - x * pas3 * 0.62), pt(q4 + y * pas3 * 0.3)]
+			tracer(d, w, encre, 0.36 if pelage == "duvet" else 0.42)
+		"fines", "carenees", "plaques":
+			var pas4 := maxf(haut_ * {"fines": 0.2, "carenees": 0.26, "plaques": 0.36}[pelage], 2.6)
+			var rangs := 3
+			for rang4 in rangs:
+				var v4 := 0.12 + (0.24 if pelage == "plaques" else 0.2) * rang4
+				var m4 := int(long / pas4)
+				for j in m4:
+					var u4 := (j + 0.5 + 0.5 * (rang4 % 2)) / m4
+					if u4 > 0.98:
+						continue
+					var q5: Vector2 = ou.call(u4, v4)
+					var xx: Vector2 = ou.call(minf(u4 + 0.02, 1.0), v4) - ou.call(maxf(u4 - 0.02, 0.0), v4)
+					var x2 := xx.normalized() if xx.length() > 0.01 else Vector2.RIGHT
+					var y2 := x2.orthogonal()
+					if y2.y < 0.0:
+						y2 = -y2
+					var a2 := pas4 * 0.5
+					match pelage:
+						"plaques":
+							var c4 := PackedVector2Array([q5 - x2 * a2 * 0.85 - y2 * a2 * 0.5, q5 + x2 * a2 * 0.85 - y2 * a2 * 0.5, q5 + x2 * a2 * 0.8 + y2 * a2 * 0.75, q5 - x2 * a2 * 0.8 + y2 * a2 * 0.75])
+							d += poly(c4)
+						"carenees":
+							d += "M%s L%s L%s M%s L%s" % [pt(q5 + x2 * a2 * 0.4 - y2 * a2 * 0.55), pt(q5 - x2 * a2 * 0.5), pt(q5 + x2 * a2 * 0.4 + y2 * a2 * 0.55), pt(q5 - x2 * a2 * 0.35), pt(q5 + x2 * a2 * 0.5)]
+						_:
+							d += "M%s q%s %s" % [pt(q5 - x2 * a2 * 0.45), pt(x2 * a2 * 0.45 - y2 * a2 * 0.55), pt(x2 * a2 * 0.9)]
+			tracer(d, w, encre, 0.4 if pelage != "plaques" else 0.5)
+			if pelage == "plaques":
+				# (le haut des écussons accroche la lumière)
+				var lum2 := PackedVector2Array()
+				for j in 6:
+					lum2.append(ou.call(0.12 + 0.15 * j, 0.1))
+				tracer(ouvert(lum2), maxf(0.8, haut_ * 0.06), clair(clair(teinte)), 0.4)
+		"plissee":
+			for u5 in [0.18, 0.5, 0.82]:
+				for j in 4:
+					var uu: float = u5 + 0.03 * (j - 1.5)
+					d += "M%s Q%s %s" % [pt(ou.call(uu, 0.18)), pt(ou.call(uu + 0.025, 0.45)), pt(ou.call(uu - 0.005, 0.72))]
+			tracer(d, w, encre, 0.4)
+		"humide", "lisse":
+			# (une peau nue et mouillée, ou un pelage collé de nageur : des reflets)
+			var lum3 := PackedVector2Array()
+			for j in 5:
+				lum3.append(ou.call(0.22 + 0.13 * j, 0.16))
+			tracer(ouvert(lum3), maxf(1.0, haut_ * 0.1), clair(clair(clair(teinte))), 0.55 if pelage == "humide" else 0.35)
+			if pelage == "humide":
+				var points := ""
+				for j in 5:
+					var q6: Vector2 = ou.call(r.randf_range(0.15, 0.85), r.randf_range(0.25, 0.6))
+					points += ferme(ellipse(q6, maxf(0.6, haut_ * 0.03), maxf(0.5, haut_ * 0.022), 5), 1.0)
+				aplat(points, clair(clair(clair(teinte))), 0.6)
+
+
 # l'œil : ce qui fait vivre la bête. Un cerne d'encre, l'iris (de la couleur de la lignée, accordée), la pupille, un éclat de
 # papier en haut à gauche ; un chasseur a l'arcade basse (il fixe), une proie l'œil rond. Jamais plus petit qu'on ne le verrait.
 # opts : "sourcil" (faux : pas d'arcade), "fente" (vrai : une pupille en fente, un serpent, un chasseur de nuit)
@@ -518,6 +755,7 @@ func _morceaux(q: Dictionary) -> Dictionary:
 	var teinte: Color = o.get("teinte", tons["loin"] if loin_ else tons["robe"])
 	var pad := float(MARGE) / ECH
 	var segs := []
+	var genre := str(o.get("pied", "aucun"))
 	for s in g.size() - 1:
 		var lg := g[s].distance_to(g[s + 1])
 		var w0 := float(w[s])
@@ -525,10 +763,12 @@ func _morceaux(q: Dictionary) -> Dictionary:
 		var ep := float(o.get("epines", 0.0)) if s < 2 else 0.0
 		var rm := maxf(w0, w1) * 0.5 + e + ep + float(o.get("marge", 0.0))
 		var ancre := Vector2(pad + w0 * 0.5 + e, pad + rm)
+		# (le dernier morceau s'arrête là où le pied touche le sol : son bout arrondi ne dépasse plus sous le sabot, la patte ou les
+		# doigts, qui le recouvrent)
+		var court := w1 * 0.5 if (s == g.size() - 2 and genre != "aucun") else 0.0
 		segs.append({"taille": Vector2(lg + (w0 + w1) * 0.5 + 2.0 * e + 2.0 * pad, 2.0 * rm + 2.0 * pad), "ancre": ancre,
-			"svg": o["morceau"].call(s, lg, w0, w1, loin_) if o.has("morceau") else _morceau(lg, w0, w1, teinte, loin_, o.get("poilu", false) and s == 0, ep)})
+			"svg": o["morceau"].call(s, lg, w0, w1, loin_) if o.has("morceau") else _morceau(maxf(lg - court, lg * 0.5), w0, w1, teinte, loin_, o.get("poilu", false) and s == 0, ep)})
 	var pied := {}
-	var genre := str(o.get("pied", "aucun"))
 	if genre != "aucun":
 		var wp := float(w.back()) * float(o.get("pied_taille", 1.0))
 		var f: Array = o["pied_fait"].call(maxf(wp, 1.6), loin_) if o.has("pied_fait") else _pied(genre, maxf(wp, 1.6), o.get("pied_teinte", teinte), loin_)
