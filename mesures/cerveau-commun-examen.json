@@ -1,0 +1,1619 @@
+{
+ "epreuves": 200,
+ "lignees": [
+  {
+   "cle": "tireur-358-l0@36",
+   "joue": false,
+   "P": {
+    "note": 12.51,
+    "vivantes": 0.915,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.595,
+     "charge": 0.725
+    },
+    "charge": -26.39
+   },
+   "J": {
+    "note": 12.51,
+    "vivantes": 0.915,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.595,
+     "charge": 0.725
+    },
+    "charge": -26.39
+   },
+   "C": {
+    "note": 10.5,
+    "vivantes": 0.925,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.643,
+     "charge": 0.55
+    },
+    "charge": -47.51
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l0@54",
+   "joue": false,
+   "P": {
+    "note": 12.43,
+    "vivantes": 0.915,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.595,
+     "charge": 0.725
+    },
+    "charge": -26.39
+   },
+   "J": {
+    "note": 12.43,
+    "vivantes": 0.915,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.595,
+     "charge": 0.725
+    },
+    "charge": -26.39
+   },
+   "C": {
+    "note": 11.05,
+    "vivantes": 0.93,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.667,
+     "charge": 0.55
+    },
+    "charge": -47.51
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l10@0",
+   "joue": false,
+   "P": {
+    "note": -31.26,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.05
+   },
+   "J": {
+    "note": -31.26,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.05
+   },
+   "C": {
+    "note": -33.29,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.99
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l10@18",
+   "joue": false,
+   "P": {
+    "note": -31.57,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.17
+   },
+   "J": {
+    "note": -31.57,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.17
+   },
+   "C": {
+    "note": -33.42,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.1
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l11@0",
+   "joue": false,
+   "P": {
+    "note": -27.6,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.12
+   },
+   "J": {
+    "note": -27.6,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.12
+   },
+   "C": {
+    "note": -27.5,
+    "vivantes": 0.585,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.047,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -112.99
+   },
+   "C_joue": true
+  },
+  {
+   "cle": "tireur-358-l11@18",
+   "joue": false,
+   "P": {
+    "note": -27.45,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.11
+   },
+   "J": {
+    "note": -27.45,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.11
+   },
+   "C": {
+    "note": -27.22,
+    "vivantes": 0.585,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.047,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -112.97
+   },
+   "C_joue": true
+  },
+  {
+   "cle": "tireur-358-l12@0",
+   "joue": false,
+   "P": {
+    "note": -11.06,
+    "vivantes": 0.76,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.814,
+     "poursuite": 0.048,
+     "charge": 0.375
+    },
+    "charge": -66.56
+   },
+   "J": {
+    "note": -11.06,
+    "vivantes": 0.76,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.814,
+     "poursuite": 0.048,
+     "charge": 0.375
+    },
+    "charge": -66.56
+   },
+   "C": {
+    "note": -1.56,
+    "vivantes": 0.785,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.907,
+     "poursuite": 0.071,
+     "charge": 0.25
+    },
+    "charge": -79.91
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l12@18",
+   "joue": true,
+   "P": {
+    "note": -16.22,
+    "vivantes": 0.725,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.698,
+     "poursuite": 0,
+     "charge": 0.025
+    },
+    "charge": -112.21
+   },
+   "J": {
+    "note": 3.11,
+    "vivantes": 0.79,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.35
+   },
+   "C": {
+    "note": -10.97,
+    "vivantes": 0.7,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.581,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.83
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l14@0",
+   "joue": true,
+   "P": {
+    "note": 0.63,
+    "vivantes": 0.82,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.143,
+     "charge": 0.075
+    },
+    "charge": -104.31
+   },
+   "J": {
+    "note": 6.04,
+    "vivantes": 0.81,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.095,
+     "charge": 0.05
+    },
+    "charge": -106.07
+   },
+   "C": {
+    "note": -2.97,
+    "vivantes": 0.81,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.095,
+     "charge": 0.05
+    },
+    "charge": -107.14
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l15@0",
+   "joue": true,
+   "P": {
+    "note": -5.83,
+    "vivantes": 0.81,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.095,
+     "charge": 0.275
+    },
+    "charge": -81.89
+   },
+   "J": {
+    "note": 10.49,
+    "vivantes": 0.855,
+    "alertes": 0.988,
+    "vivantes_attaque": {
+     "approche": 0.977,
+     "poursuite": 0.333,
+     "charge": 0.275
+    },
+    "charge": -76.03
+   },
+   "C": {
+    "note": 17.36,
+    "vivantes": 0.96,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.81,
+     "charge": 0.45
+    },
+    "charge": -54.98
+   },
+   "C_joue": true
+  },
+  {
+   "cle": "tireur-358-l16@0",
+   "joue": false,
+   "P": {
+    "note": 12.68,
+    "vivantes": 0.95,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.762,
+     "charge": 0.175
+    },
+    "charge": -93.24
+   },
+   "J": {
+    "note": 12.68,
+    "vivantes": 0.95,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.762,
+     "charge": 0.175
+    },
+    "charge": -93.24
+   },
+   "C": {
+    "note": 7.71,
+    "vivantes": 0.92,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.619,
+     "charge": 0.225
+    },
+    "charge": -87.21
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l1@36",
+   "joue": true,
+   "P": {
+    "note": -31.06,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.97
+   },
+   "J": {
+    "note": 4.31,
+    "vivantes": 0.79,
+    "alertes": 0.812,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -112.64
+   },
+   "C": {
+    "note": -0.17,
+    "vivantes": 0.755,
+    "alertes": 0.882,
+    "vivantes_attaque": {
+     "approche": 0.837,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -112.9
+   },
+   "C_joue": true
+  },
+  {
+   "cle": "tireur-358-l1@54",
+   "joue": false,
+   "P": {
+    "note": -31.36,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.04
+   },
+   "J": {
+    "note": -31.36,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.04
+   },
+   "C": {
+    "note": -7.36,
+    "vivantes": 0.7,
+    "alertes": 0.859,
+    "vivantes_attaque": {
+     "approche": 0.581,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -112.89
+   },
+   "C_joue": true
+  },
+  {
+   "cle": "tireur-358-l2@18",
+   "joue": true,
+   "P": {
+    "note": -31.77,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.86
+   },
+   "J": {
+    "note": -4.81,
+    "vivantes": 0.72,
+    "alertes": 0.824,
+    "vivantes_attaque": {
+     "approche": 0.674,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -112.49
+   },
+   "C": {
+    "note": -33.05,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.95
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l2@36",
+   "joue": true,
+   "P": {
+    "note": 7.79,
+    "vivantes": 0.905,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.548,
+     "charge": 0.175
+    },
+    "charge": -93.07
+   },
+   "J": {
+    "note": 12.17,
+    "vivantes": 0.895,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.5,
+     "charge": 0.15
+    },
+    "charge": -95.45
+   },
+   "C": {
+    "note": 4.07,
+    "vivantes": 0.895,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.5,
+     "charge": 0.15
+    },
+    "charge": -95.9
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l2@54",
+   "joue": true,
+   "P": {
+    "note": 7.77,
+    "vivantes": 0.905,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.548,
+     "charge": 0.175
+    },
+    "charge": -93.09
+   },
+   "J": {
+    "note": 12.16,
+    "vivantes": 0.895,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.5,
+     "charge": 0.15
+    },
+    "charge": -95.77
+   },
+   "C": {
+    "note": 4.79,
+    "vivantes": 0.9,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.524,
+     "charge": 0.15
+    },
+    "charge": -95.91
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l3@36",
+   "joue": false,
+   "P": {
+    "note": -31.39,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.79
+   },
+   "J": {
+    "note": -31.39,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.79
+   },
+   "C": {
+    "note": -31.96,
+    "vivantes": 0.58,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.023,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.69
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l3@54",
+   "joue": false,
+   "P": {
+    "note": -31.68,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.82
+   },
+   "J": {
+    "note": -31.68,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.82
+   },
+   "C": {
+    "note": -32.25,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.79
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l4@18",
+   "joue": false,
+   "P": {
+    "note": -0.02,
+    "vivantes": 0.82,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.953,
+     "poursuite": 0.19,
+     "charge": 0.025
+    },
+    "charge": -110.41
+   },
+   "J": {
+    "note": -0.02,
+    "vivantes": 0.82,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.953,
+     "poursuite": 0.19,
+     "charge": 0.025
+    },
+    "charge": -110.41
+   },
+   "C": {
+    "note": -4.32,
+    "vivantes": 0.805,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.953,
+     "poursuite": 0.119,
+     "charge": 0.025
+    },
+    "charge": -110.26
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l4@36",
+   "joue": true,
+   "P": {
+    "note": -1.32,
+    "vivantes": 0.81,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.953,
+     "poursuite": 0.143,
+     "charge": 0.025
+    },
+    "charge": -110.42
+   },
+   "J": {
+    "note": 4.53,
+    "vivantes": 0.81,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.977,
+     "poursuite": 0.119,
+     "charge": 0
+    },
+    "charge": -113.34
+   },
+   "C": {
+    "note": -4.3,
+    "vivantes": 0.805,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.953,
+     "poursuite": 0.119,
+     "charge": 0
+    },
+    "charge": -113.25
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l7@0",
+   "joue": true,
+   "P": {
+    "note": -17.32,
+    "vivantes": 0.7,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.581,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.98
+   },
+   "J": {
+    "note": 3.58,
+    "vivantes": 0.79,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.05
+   },
+   "C": {
+    "note": -27.46,
+    "vivantes": 0.615,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.186,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.37
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-358-l7@18",
+   "joue": true,
+   "P": {
+    "note": -22.35,
+    "vivantes": 0.665,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.419,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.79
+   },
+   "J": {
+    "note": 2.73,
+    "vivantes": 0.785,
+    "alertes": 0.941,
+    "vivantes_attaque": {
+     "approche": 0.977,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.03
+   },
+   "C": {
+    "note": -30.1,
+    "vivantes": 0.59,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.07,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -114.11
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l14@0",
+   "joue": false,
+   "P": {
+    "note": 15.35,
+    "vivantes": 0.96,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.81,
+     "charge": 0.925
+    },
+    "charge": 7.45
+   },
+   "J": {
+    "note": 15.35,
+    "vivantes": 0.96,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.81,
+     "charge": 0.925
+    },
+    "charge": 7.45
+   },
+   "C": {
+    "note": 14.1,
+    "vivantes": 0.94,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.714,
+     "charge": 0.875
+    },
+    "charge": 1.5
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l14@18",
+   "joue": false,
+   "P": {
+    "note": 15.23,
+    "vivantes": 0.96,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.81,
+     "charge": 0.9
+    },
+    "charge": 4.32
+   },
+   "J": {
+    "note": 15.23,
+    "vivantes": 0.96,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.81,
+     "charge": 0.9
+    },
+    "charge": 4.32
+   },
+   "C": {
+    "note": 12.72,
+    "vivantes": 0.93,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.667,
+     "charge": 0.825
+    },
+    "charge": -5.48
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l14@36",
+   "joue": true,
+   "P": {
+    "note": 14.58,
+    "vivantes": 0.955,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.786,
+     "charge": 0.775
+    },
+    "charge": -13
+   },
+   "J": {
+    "note": 14.62,
+    "vivantes": 0.955,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.786,
+     "charge": 0.8
+    },
+    "charge": -10.92
+   },
+   "C": {
+    "note": 13.2,
+    "vivantes": 0.935,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.69,
+     "charge": 0.75
+    },
+    "charge": -15.83
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l17@18",
+   "joue": true,
+   "P": {
+    "note": -3.07,
+    "vivantes": 0.81,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.767,
+     "poursuite": 0.333,
+     "charge": 0.625
+    },
+    "charge": -33.2
+   },
+   "J": {
+    "note": 26.9,
+    "vivantes": 0.965,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.833,
+     "charge": 0.75
+    },
+    "charge": -8.74
+   },
+   "C": {
+    "note": -11.06,
+    "vivantes": 0.76,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.581,
+     "poursuite": 0.286,
+     "charge": 0.575
+    },
+    "charge": -42.01
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l17@36",
+   "joue": true,
+   "P": {
+    "note": -8.66,
+    "vivantes": 0.765,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.721,
+     "poursuite": 0.167,
+     "charge": 0.475
+    },
+    "charge": -52.7
+   },
+   "J": {
+    "note": 15.28,
+    "vivantes": 0.925,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.643,
+     "charge": 0.725
+    },
+    "charge": -14.39
+   },
+   "C": {
+    "note": -16.01,
+    "vivantes": 0.71,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.558,
+     "poursuite": 0.071,
+     "charge": 0.3
+    },
+    "charge": -74.99
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l18@0",
+   "joue": true,
+   "P": {
+    "note": 15.22,
+    "vivantes": 1,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 1,
+     "charge": 1
+    },
+    "charge": 13.13
+   },
+   "J": {
+    "note": 15.56,
+    "vivantes": 1,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 1,
+     "charge": 1
+    },
+    "charge": 16.56
+   },
+   "C": {
+    "note": 15.07,
+    "vivantes": 1,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 1,
+     "charge": 1
+    },
+    "charge": 12.7
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l18@18",
+   "joue": true,
+   "P": {
+    "note": 15.28,
+    "vivantes": 1,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 1,
+     "charge": 1
+    },
+    "charge": 13.13
+   },
+   "J": {
+    "note": 15.61,
+    "vivantes": 1,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 1,
+     "charge": 1
+    },
+    "charge": 16.56
+   },
+   "C": {
+    "note": 15.14,
+    "vivantes": 1,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 1,
+     "charge": 1
+    },
+    "charge": 12.7
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l18@36",
+   "joue": true,
+   "P": {
+    "note": 6.94,
+    "vivantes": 0.895,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.5,
+     "charge": 0.225
+    },
+    "charge": -87.07
+   },
+   "J": {
+    "note": 12.15,
+    "vivantes": 0.905,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.548,
+     "charge": 0.275
+    },
+    "charge": -80.43
+   },
+   "C": {
+    "note": 4.27,
+    "vivantes": 0.895,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.5,
+     "charge": 0.25
+    },
+    "charge": -83.67
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l1@54",
+   "joue": false,
+   "P": {
+    "note": -26.48,
+    "vivantes": 0.58,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.023,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113
+   },
+   "J": {
+    "note": -26.48,
+    "vivantes": 0.58,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.023,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113
+   },
+   "C": {
+    "note": -27.22,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -112.96
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l26@0",
+   "joue": false,
+   "P": {
+    "note": -4.09,
+    "vivantes": 0.82,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.143,
+     "charge": 0
+    },
+    "charge": -114.54
+   },
+   "J": {
+    "note": -4.09,
+    "vivantes": 0.82,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.143,
+     "charge": 0
+    },
+    "charge": -114.54
+   },
+   "C": {
+    "note": 1.72,
+    "vivantes": 0.79,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.51
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l2@54",
+   "joue": false,
+   "P": {
+    "note": -3.56,
+    "vivantes": 0.795,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.024,
+     "charge": 0
+    },
+    "charge": -114.58
+   },
+   "J": {
+    "note": -3.56,
+    "vivantes": 0.795,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.024,
+     "charge": 0
+    },
+    "charge": -114.58
+   },
+   "C": {
+    "note": -4.42,
+    "vivantes": 0.795,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.024,
+     "charge": 0
+    },
+    "charge": -114.42
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l3@0",
+   "joue": false,
+   "P": {
+    "note": 16.21,
+    "vivantes": 0.97,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.857,
+     "charge": 0.8
+    },
+    "charge": -18.01
+   },
+   "J": {
+    "note": 16.21,
+    "vivantes": 0.97,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.857,
+     "charge": 0.8
+    },
+    "charge": -18.01
+   },
+   "C": {
+    "note": 18.04,
+    "vivantes": 0.99,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.952,
+     "charge": 0.625
+    },
+    "charge": -38.67
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l3@18",
+   "joue": false,
+   "P": {
+    "note": 15.34,
+    "vivantes": 0.96,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.81,
+     "charge": 0.8
+    },
+    "charge": -17.85
+   },
+   "J": {
+    "note": 15.34,
+    "vivantes": 0.96,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.81,
+     "charge": 0.8
+    },
+    "charge": -17.85
+   },
+   "C": {
+    "note": 17.77,
+    "vivantes": 0.985,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.929,
+     "charge": 0.65
+    },
+    "charge": -35.58
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l3@36",
+   "joue": false,
+   "P": {
+    "note": 19.1,
+    "vivantes": 0.995,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.976,
+     "charge": 0.875
+    },
+    "charge": -7.99
+   },
+   "J": {
+    "note": 19.1,
+    "vivantes": 0.995,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.976,
+     "charge": 0.875
+    },
+    "charge": -7.99
+   },
+   "C": {
+    "note": 16.03,
+    "vivantes": 0.98,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.905,
+     "charge": 0.75
+    },
+    "charge": -23.54
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l3@54",
+   "joue": false,
+   "P": {
+    "note": 12.29,
+    "vivantes": 0.915,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.595,
+     "charge": 0.7
+    },
+    "charge": -29.38
+   },
+   "J": {
+    "note": 12.29,
+    "vivantes": 0.915,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.595,
+     "charge": 0.7
+    },
+    "charge": -29.38
+   },
+   "C": {
+    "note": 11.53,
+    "vivantes": 0.93,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.667,
+     "charge": 0.55
+    },
+    "charge": -47.5
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l8@0",
+   "joue": false,
+   "P": {
+    "note": -30.16,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.57
+   },
+   "J": {
+    "note": -30.16,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.57
+   },
+   "C": {
+    "note": -28.67,
+    "vivantes": 0.6,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.116,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.35
+   },
+   "C_joue": true
+  },
+  {
+   "cle": "tireur-366-l8@18",
+   "joue": true,
+   "P": {
+    "note": -30.56,
+    "vivantes": 0.575,
+    "alertes": 0,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.02
+   },
+   "J": {
+    "note": 3.66,
+    "vivantes": 0.785,
+    "alertes": 0.859,
+    "vivantes_attaque": {
+     "approche": 0.977,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -112.25
+   },
+   "C": {
+    "note": -3.3,
+    "vivantes": 0.795,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 1,
+     "poursuite": 0.024,
+     "charge": 0
+    },
+    "charge": -113.75
+   },
+   "C_joue": true
+  },
+  {
+   "cle": "tireur-366-l8@36",
+   "joue": false,
+   "P": {
+    "note": -30.79,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.67
+   },
+   "J": {
+    "note": -30.79,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.67
+   },
+   "C": {
+    "note": -29.99,
+    "vivantes": 0.59,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.07,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.41
+   },
+   "C_joue": true
+  },
+  {
+   "cle": "tireur-366-l9@0",
+   "joue": false,
+   "P": {
+    "note": -30.91,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.79
+   },
+   "J": {
+    "note": -30.91,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.79
+   },
+   "C": {
+    "note": -32.18,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.76
+   },
+   "C_joue": false
+  },
+  {
+   "cle": "tireur-366-l9@36",
+   "joue": false,
+   "P": {
+    "note": -31.1,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.85
+   },
+   "J": {
+    "note": -31.1,
+    "vivantes": 0.575,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.85
+   },
+   "C": {
+    "note": -31.66,
+    "vivantes": 0.58,
+    "alertes": 1,
+    "vivantes_attaque": {
+     "approche": 0.023,
+     "poursuite": 0,
+     "charge": 0
+    },
+    "charge": -113.83
+   },
+   "C_joue": false
+  }
+ ],
+ "moyennes": {
+  "P": -8.316,
+  "J": -2.173,
+  "C": -7.08,
+  "vivantes_P": 0.765,
+  "vivantes_J": 0.7932,
+  "vivantes_C": 0.7738
+ },
+ "criteres": {
+  "gain_J": 6.144,
+  "gain_C": 1.237,
+  "tranche": true,
+  "gain": false,
+  "prudence": true,
+  "reussi": false
+ },
+ "C_joue": 8,
+ "J_joue": 17
+}

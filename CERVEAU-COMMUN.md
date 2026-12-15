@@ -35,7 +35,8 @@ recopier leurs poids ne verrait que du bruit. L'hyperréseau ne vient qu'en dern
 
 1. **L'essai rapide**, avec les cerveaux qui existent déjà (détaillé plus bas). Il dit si un cerveau commun peut remplacer les
    cerveaux des lignées sur des mondes qu'il n'a jamais vus. Il ne teste pas encore les traits de la bête au-delà de la
-   méfiance, que les cerveaux d'aujourd'hui reçoivent déjà.
+   méfiance, que les cerveaux d'aujourd'hui reçoivent déjà. **Fait le 15 décembre 2026 : raté** (voir « Le résultat de
+   l'essai rapide » plus bas).
 2. **Un vrai banc**, si l'essai est encourageant : une quarantaine de graines et leurs quatre époques, soit quelques centaines
    de proies. Une dizaine de graines restent réservées à l'examen, dont les trois de la démo.
 3. **L'entraînement**, en deux temps, comme aujourd'hui :
@@ -92,6 +93,61 @@ recopier leurs poids ne verrait que du bruit. L'hyperréseau ne vient qu'en dern
   (`joueVraiment`), contre le nombre où le cerveau évolué joue aujourd'hui, et la part de décisions justes du cerveau commun
   sur les relevés des mondes examinés.
 - **Sa portée.** Deux mondes d'examen, une quarantaine de lignées : une indication, pas une preuve.
+
+## Le résultat de l'essai rapide (15 décembre 2026)
+
+**L'essai est raté** : le cerveau commun n'a pas appris ce que les cerveaux évolués savent faire. Le protocole a été suivi tel
+qu'il est écrit plus haut.
+
+- **L'imitation.** 87 lignées pour apprendre, 42 pour l'examen ; la fiche compte 43 nombres. Sur les mondes appris, 96,2 % de
+  décisions justes : 32 neurones suffisent. Sur les mondes d'examen, 92,0 % de décisions justes, mais seulement 67 % des
+  changements d'intention, contre 92 % sur les mondes appris. Il reproduit le train-train de la bête et rate les moments qui
+  comptent : quand partir, quand se cacher.
+- **Les critères**, sur les 42 lignées des mondes 358 et 366, 200 épreuves chacune :
+
+  | | profil seul (P) | ce que le jeu joue (J) | cerveau commun (C) |
+  | --- | --- | --- | --- |
+  | note moyenne | −8,3 | −2,2 | −7,1 |
+  | survivantes | 76,5 % | 79,3 % | 77,4 % |
+
+  1. le gain : J − P = 6,1 et C − P = 1,2 ; il fallait 5,5 → **non tenu** ;
+  2. la prudence : C a 1,9 point de survivantes de moins que J → tenue.
+
+  Le cerveau commun bat le profil selon la règle du jeu chez 8 lignées ; le cerveau évolué joue aujourd'hui chez 17.
+- **Là où le jeu joue le profil** (25 lignées), le cerveau commun le reproduit : note −9,3 contre −10,0.
+- **Là où le jeu joue un cerveau évolué** (17 lignées), celui-ci gagne 15,2 points sur le profil ; le cerveau commun n'en garde
+  que 2,0. Il fait moins bien que le cerveau évolué chez 14 de ces lignées, et moins bien que le profil chez 11.
+- **Par refuge** (note moyenne) :
+
+  | refuge | lignées | P | J | C |
+  | --- | --- | --- | --- | --- |
+  | couvert | 18 | −24,6 | −14,5 | −23,0 |
+  | arbre | 7 | 4,9 | 8,5 | 1,3 |
+  | terrier | 6 | 14,6 | 14,6 | 14,2 |
+  | course | 5 | 7,5 | 7,5 | 7,5 |
+  | envol | 2 | 15,3 | 15,6 | 15,1 |
+  | eau | 2 | −30,5 | −30,5 | −29,3 |
+  | immobile | 1 | −5,8 | 10,5 | 17,4 |
+  | défense | 1 | −30,6 | 3,7 | −3,3 |
+
+- **Quelques transferts réussis.** Chez deux brouteurs à couvert où le jeu joue le profil, le cerveau commun fait bien mieux :
+  `tireur-358-l1@54` passe de −31,4 à −7,4 et de 57 à 70 % de survivantes, `tireur-358-l12@0` de −11,1 à −1,6. Il a donc appris
+  ailleurs quelque chose d'utile, mais trop rarement.
+
+**Ce que ça veut dire.**
+
+- Les astuces des cerveaux évolués sont propres à chaque lignée : la fiche (taille, refuge, profil) ne permet pas de les
+  deviner. Chaque cerveau a trouvé sa façon de gagner, et ces façons ne se ressemblent pas d'une lignée à l'autre.
+- Recopier des cerveaux entraînés chacun de leur côté ne suffit donc pas pour faire un cerveau commun. L'étape 2, un vrai banc
+  par imitation, n'a pas lieu d'être sous cette forme.
+- Ça ne condamne pas l'étape 3. Un cerveau commun trié par la survie, sur un mélange de lignées, devrait trouver des règles qui
+  marchent pour toutes, au lieu de recopier des astuces. Rien ici ne prouve qu'il y arriverait : il faudrait un essai court,
+  avec ses critères écrits avant, et une mesure de son coût.
+- L'essai ne dit rien des traits de la bête au-delà de la méfiance.
+- Le jeu garde un cerveau par lignée : `donnees/cerveaux.json` ne change pas.
+
+**Ce qui est gardé.** L'examen, lignée par lignée : `mesures/cerveau-commun-examen.json`. Les relevés et le cerveau commun ne
+sont pas gardés ; `outils/cerveau-commun.js` les refait (`relever`, `apprendre`, `ranger`, `examiner`).
 
 ## Les risques
 
