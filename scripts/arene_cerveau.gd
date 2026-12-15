@@ -32,12 +32,15 @@ extends RefCounted
 #                                               leur ascendance : de quoi les faire toutes (outils/cerveaux.js)
 #     chrono <lignée> [n]                       le temps d'une épreuve
 #     trace <lignée> [n]                        une ligne par épreuve (deux fois de suite : la même chose, au chiffre près)
-#     relever <lignée> <n> <fichier>            n épreuves conduites par le profil seul : ce qu'elle perçoit et ce qu'elle fait,
-#                                               en intentions (de quoi imiter : outils/cerveau.js), et ses notes
+#     relever <lignée> <n> <fichier> [jeu]      n épreuves conduites par le profil seul : ce qu'elle perçoit et ce qu'elle fait,
+#                                               en intentions (de quoi imiter : outils/cerveau.js), et ses notes ; « jeu » :
+#                                               conduites par ce que le jeu joue (son cerveau évolué s'il joue, sinon le
+#                                               profil), de quoi faire un cerveau commun (CERVEAU-COMMUN.md)
 #     evoluer <lignée> <départ> <point> <g>     g générations d'une stratégie d'évolution (OpenAI-ES, paires opposées, rangs
 #                                               centrés, Adam) partant des poids <départ> ; reprend où <point> s'est arrêté
 #     comparer <lignée> <n> [fichier]           le profil seul, le cerveau de départ (imité ou hérité), le cerveau évolué
-#                                               (donnees/cerveaux.json) sur les mêmes n épreuves, jamais vues pendant
+#                                               (donnees/cerveaux.json) — et le cerveau commun, s'il y est (variante
+#                                               « commun », CERVEAU-COMMUN.md) — sur les mêmes n épreuves, jamais vues pendant
 #                                               l'évolution, veilleuse par veilleuse ; [graine] : d'autres épreuves (celles
 #                                               où outils/cerveaux.js choisit entre le départ et l'évolué)
 #     filmer : scripts/vitrine.gd --cerveau
@@ -130,8 +133,9 @@ func epreuve(graine: int, scenario: String, poids: PackedFloat32Array, releve = 
 		c.n_out = Cerveau.INTENTIONS.size()
 	else:
 		c.n_in = Cerveau.ENTREES.size()
-		c.n_h = N_H
 		c.n_out = Cerveau.INTENTIONS.size()
+		# (N_H neurones, sauf un cerveau d'une autre taille : le cerveau commun, compilé pour la lignée)
+		c.n_h = int(round(float(poids.size() - c.n_out) / float(c.n_in + 1 + c.n_out)))
 		c.w = poids
 	b.cerveau = c
 	# la veilleuse
@@ -279,19 +283,27 @@ func trace(n: int) -> void:
 
 
 # --- relever : de quoi imiter le profil ---
-func relever(n: int, fichier: String) -> void:
+# maitre : « » (le profil seul) ou « jeu » (ce que le jeu joue : le cerveau évolué s'il joue, sinon le profil)
+func relever(n: int, fichier: String, maitre: String = "") -> void:
 	var lignes := []
 	var notes := {}
-	var aucun := PackedFloat32Array()
+	var poids := PackedFloat32Array()
+	var qui := "profil"
+	if maitre == "jeu":
+		var x: Dictionary = Cerveau.poids_de(Cerveau.cle(id, epoque), "evolue")
+		if not x.is_empty() and bool(x.get("joue", true)):
+			poids = PackedFloat32Array(x["poids"])
+			qui = "evolue"
 	for k in n:
 		var g := 1 + k
-		var r := epreuve(g, scenario_de(g), aucun, lignes)
+		var r := epreuve(g, scenario_de(g), poids, lignes)
 		_cumuler(notes, r)
 	var f := FileAccess.open(fichier, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"lignee": id, "entrees": Cerveau.ENTREES, "intentions": Cerveau.INTENTIONS, "lignes": lignes}))
+	f.store_string(JSON.stringify({"lignee": id, "cle": Cerveau.cle(id, epoque), "maitre": qui, "entrees": Cerveau.ENTREES,
+		"intentions": Cerveau.INTENTIONS, "lignes": lignes}))
 	f.close()
 	print("Relevé : %d épreuves, %d décisions → %s" % [n, lignes.size(), fichier])
-	_imprimer("profil seul", notes)
+	_imprimer("profil seul" if qui == "profil" else "cerveau évolué", notes)
 
 
 func _cumuler(notes: Dictionary, r: Dictionary) -> void:
@@ -418,10 +430,10 @@ func evoluer(depart: String, point: String, generations: int) -> void:
 # --- comparer : le profil, l'imité, l'évolué, sur des épreuves jamais vues ---
 func comparer(n: int, fichier: String, base: int = GRAINE_TEST) -> void:
 	var qui := [["profil seul", PackedFloat32Array()]]
-	for variante in ["imite", "herite", "evolue"]:
+	for variante in ["imite", "herite", "evolue", "commun"]:
 		var x: Dictionary = Cerveau.poids_de(Cerveau.cle(id, epoque), variante)
 		if not x.is_empty():
-			qui.append(["cerveau " + {"imite": "imité", "herite": "hérité", "evolue": "évolué"}[variante], PackedFloat32Array(x["poids"])])
+			qui.append(["cerveau " + {"imite": "imité", "herite": "hérité", "evolue": "évolué", "commun": "commun"}[variante], PackedFloat32Array(x["poids"])])
 	var res := {}
 	for q in qui:
 		var notes := {}

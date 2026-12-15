@@ -5277,7 +5277,7 @@ func _l_arene_du_cerveau(a: Array) -> void:
 		"trace":
 			ar.trace(int(a[2]) if a.size() > 2 else 20)
 		"relever":
-			ar.relever(int(a[2]), str(a[3]))
+			ar.relever(int(a[2]), str(a[3]), str(a[4]) if a.size() > 4 else "")
 		"evoluer":
 			ar.evoluer(str(a[2]), str(a[3]), int(a[4]) if a.size() > 4 else 1)
 		"comparer":
