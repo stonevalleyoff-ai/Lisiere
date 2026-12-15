@@ -52,6 +52,7 @@ const Lots := preload("res://scripts/lots.gd")
 const ObjetDuLieu := preload("res://scripts/objet.gd")
 const Biomes := preload("res://scripts/biomes.gd")
 const Terrain := preload("res://scripts/biome_terrain.gd")
+const Demo := preload("res://scripts/demo.gd")
 const SAUVEGARDE := "user://lisiere.json"
 const DUREE_MORT := 2.4          # la veilleuse tombe, puis l'écran de fin
 
@@ -133,6 +134,7 @@ var appris: Dictionary = {}
 var compte := ""
 var record := 0
 var essai = null
+var demo = null               # la démo de dix minutes (scripts/demo.gd, DEMO.md) : ?demo au bout de l'adresse, -- --demo hors navigateur
 var session
 var lots                       # ce que la partie renvoie au monde d'Orvane, et quand (scripts/lots.gd)
 # la graine du lieu (il se sème d'après elle) ; le numéro de la partie au tableau des scores ("" : elle n'y est pas)
@@ -201,6 +203,9 @@ func _ready() -> void:
 	ui.reprendre_partie.connect(reprendre)
 	ui.recommencer.connect(func(): _commencer(biome, {}, ouvert))
 	ui.vers_titre.connect(_titre)
+	ui.demo_commencer.connect(_demo_commencer)
+	ui.demo_repondu.connect(_demo_repondu)
+	ui.demo_continuer.connect(_demo_continuer)
 	tactile = Tactile.new()
 	tactile.jeu = self
 	add_child(tactile)
@@ -218,6 +223,7 @@ func _ready() -> void:
 	Orvane.cle_jeu = R.CLE_JEU
 	_memoire_forcee()
 	_monde_test_demande()
+	_demo_demandee()
 	if "--essai" in OS.get_cmdline_user_args():
 		essai = Essai.new()
 		add_child(essai)
@@ -230,6 +236,9 @@ func _ready() -> void:
 		# (la vitrine du bestiaire : toutes les bêtes d'un lieu, à regarder et à filmer)
 		essai = load("res://scripts/vitrine_betes.gd").new()
 		add_child(essai)
+		return
+	if demo != null:
+		_demo_accueil()
 		return
 	_titre()
 
@@ -271,6 +280,77 @@ func _monde_test_demande() -> void:
 		var q = JavaScriptBridge.eval("new URLSearchParams(window.location.search).has('tireur') ? 'oui' : ''", true)
 		if typeof(q) == TYPE_STRING and str(q) == "oui":
 			test_propose = true
+
+
+# la démo de dix minutes (scripts/demo.gd, DEMO.md) : ?demo au bout de l'adresse du jeu web (?demo=a, ?demo=b : la variante
+# imposée), -- --demo [a|b] hors navigateur. Jamais dans l'essai. La démo se joue dans le monde test du tireur, aujourd'hui.
+func _demo_demandee() -> void:
+	var requete := ""
+	if OS.has_feature("web"):
+		var q = JavaScriptBridge.eval("(function(){var p=new URLSearchParams(window.location.search);return p.has('demo')?'='+(p.get('demo')||''):'';})()", true)
+		if typeof(q) == TYPE_STRING:
+			requete = str(q)
+	var d := Demo.demandee(OS.get_cmdline_user_args(), requete)
+	if d == "":
+		return
+	demo = Demo.new()
+	demo.choisir(d)
+	test_propose = true
+
+
+# la page d'accueil de la démo, au lieu de l'écran-titre
+func _demo_accueil() -> void:
+	au_titre = false
+	ui.montrer_demo_accueil()
+	sons.titre()
+
+
+# « Commencer » : la variante s'applique (avant que les bêtes naissent), puis le monde test, aujourd'hui
+func _demo_commencer() -> void:
+	if demo == null:
+		return
+	demo.appliquer()
+	donnees.epoque_test = 0
+	await _commencer(donnees.TEST)
+
+
+# le temps de jeu de la démo (scripts/demo.gd) : les rappels, puis, au bout des dix minutes, les questions
+func _demo_temps(delta: float) -> void:
+	for t in demo.avancer(delta):
+		ui.message(t, Color(0.75, 0.88, 1.0))
+	if demo.finie():
+		demo.fin = "temps"
+		_demo_questions()
+
+
+# les questions : la partie en cours s'ajoute à la démo, le lieu s'arrête derrière la page ; l'épreuve des dessins se tire
+# parmi les bêtes du lieu
+func _demo_questions() -> void:
+	if demo == null:
+		return
+	if en_partie and _mort < 0.0:
+		demo.noter_partie(self, false)
+	if demo.fin == "":
+		demo.fin = "quittee"
+	en_partie = false
+	en_pause = false
+	ui.montrer_pause(false)
+	sons.taire()
+	demo.tirer_reconnaissance(faune)
+	ui.montrer_demo_questions(demo, _version_du_jeu())
+
+
+# toutes les réponses sont données : elles se gardent aussi sur l'appareil
+func _demo_repondu() -> void:
+	if demo != null and ui.demo_questions != null:
+		demo.journaliser(str(ui.demo_questions.texte))
+
+
+# « Continuer à jouer » : la démo est finie, le jeu redevient lui-même (l'écran-titre, le monde test proposé)
+func _demo_continuer() -> void:
+	Demo.restaurer()
+	demo = null
+	_titre()
 
 
 # le compteur d'images par seconde, discret, en haut au milieu. Il s'allume et s'éteint à la pause (basculer_ips), et le choix
@@ -368,6 +448,10 @@ func _actions() -> void:
 # --- l'écran-titre, le début d'une partie ---
 
 func _titre() -> void:
+	if demo != null:
+		# (la démo n'a pas d'écran-titre : quitter, ou « Répondre aux questions » à l'écran de fin, mène aux questions)
+		_demo_questions()
+		return
 	if en_partie and _mort < 0.0:
 		# (les bêtes ne sont pas gardées : celles qu'on a frappées en réchappent, et la partie gardée le sait)
 		_blessees_en_vie()
@@ -501,6 +585,10 @@ func _commencer(b: String, gardee: Dictionary = {}, ouvert_: bool = false) -> vo
 	fraicheur = 0.0
 	_mordeur = ""
 	biome_info = donnees.biome(b)
+	if demo != null:
+		# (la démo : le lieu a un nom à lui, pas « le monde test du tireur » — rien ne dit d'où viennent les bêtes)
+		biome_info = biome_info.duplicate()
+		biome_info["nom"] = "La lisière"
 	saison = str(inst.get("cycle", {}).get("saison", {}).get("nom", "été"))
 	part_nuit = float(R.NUIT.get(saison, 0.4))
 	meteo = Orvane.meteo(b)
@@ -510,6 +598,8 @@ func _commencer(b: String, gardee: Dictionary = {}, ouvert_: bool = false) -> vo
 	if qualite == "mobile":
 		await _attendre_sons()
 	await _dessiner_la_faune()
+	if demo != null:
+		demo.debut_partie()
 	_nouvelle_partie(gardee)
 
 
@@ -772,7 +862,10 @@ func _nouvelle_partie(gardee: Dictionary = {}) -> void:
 	ui.message("Tu t'éveilles à la lisière : %s, %s. Le jour baisse vite." % [str(biome_info.get("nom", biome)), saison])
 	terrain.suivre(joueur.position, true)
 	_dire_le_pays(biome)
-	if monde_test:
+	if demo != null:
+		# (la démo : rien qui dise d'où viennent les bêtes, ni ce qu'on en attend — DEMO.md)
+		ui.message("La démo : il reste %d minutes de jeu. Prends le temps de regarder les bêtes." % ceili((Demo.DUREE - demo.temps) / 60.0), Color(0.75, 0.88, 1.0))
+	elif monde_test:
 		ui.message("Le monde test%s : ces bêtes sortent du tireur, pas d'Orvane. Cette partie ne se garde pas et n'envoie rien." % ("" if donnees.epoque_test <= 0 else ", " + Donnees.dire_epoque(donnees.epoque_test)), Color(0.75, 0.88, 1.0))
 		ui.message("Ses populations changent d'une aube à l'autre : celles que tu chasses, celles que tu gardes, les dents des chasseurs, la faim, le froid décident de celles qui naissent.", Color(0.78, 0.9, 0.72))
 	if donnees.memoire_forcee != "":
@@ -978,6 +1071,10 @@ func _process(delta: float) -> void:
 			_fin()
 		return
 	horloge += delta
+	if demo != null:
+		_demo_temps(delta)
+		if not en_partie:
+			return
 	_coup_age += delta
 	if not _coup_vise.is_empty() and _coup_age > 0.45:
 		_toucher_vise()
@@ -2141,8 +2238,14 @@ func _fin() -> void:
 	for k in prelevements:
 		np += int(prelevements[k])
 	_blessees_en_vie()
+	if demo != null:
+		# (la démo : la partie s'ajoute à ce qu'elle compte ; tomber ne la finit pas)
+		demo.noter_partie(self, true)
 	var depot := "Le jeu n'a pas encore sa clé : le lot reste ici, rien n'est envoyé."
-	if essai != null:
+	if demo != null:
+		depot = "La démo continue : il reste %d minute%s de jeu. Recommence, ou va aux questions." % [ceili((Demo.DUREE - demo.temps) / 60.0), "s" if Demo.DUREE - demo.temps > 60.0 else ""]
+		Orvane.oublier()
+	elif essai != null:
 		# (une partie jouée toute seule, l'essai ou la vitrine : rien de vrai, rien ne part)
 		depot = "Une partie d'essai : rien n'est envoyé."
 		Orvane.oublier()
@@ -2185,7 +2288,11 @@ func _fin() -> void:
 		vues.size(), "s" if vues.size() > 1 else "", chassees]
 	var lot := "Ce que ta partie renvoie au monde d'Orvane : %d rencontre%s, %d prélèvement%s%s, %s. %s\n%s" % [
 		nr, "s" if nr > 1 else "", np, "s" if np > 1 else "", _texte_appris(), ou_lot, depot, " · ".join(PackedStringArray(noms))]
+	if demo != null:
+		# (la démo : ce qui reste de son temps, et ses bêtes ; rien sur Orvane)
+		lot = "%s\n%s" % [depot, " · ".join(PackedStringArray(noms))]
 	ui.montrer_fin(titre, resume, lot)
+	ui.fin_demo(demo != null)
 	_inscrire_au_tableau()
 
 

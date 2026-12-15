@@ -391,6 +391,21 @@ On peut l'arrêter et le relancer : une lignée faite est passée, une évolutio
 
 `outils/secours.js`, qui refait la copie gardée du monde d'Orvane, laisse `donnees/tireur.json` en place.
 
+## La démo de dix minutes
+
+Pour savoir si le projet tient sa promesse (un monde vivant où chaque créature est unique, crédible, et réagit à toi), une démo
+à faire essayer à quelques personnes : `?demo` au bout de l'adresse du jeu, ou `-- --demo` hors navigateur. Pas d'écran-titre :
+une page d'accueil, dix minutes de jeu dans le monde test, aujourd'hui (une chute ne l'arrête pas : on recommence, le temps
+continue), puis six questions, dont une épreuve de reconnaissance (quatre dessins : deux bêtes croisées, deux jamais vues), et
+un texte de réponses à copier et à envoyer. Rien ne part tout seul.
+
+Deux variantes, que le joueur ne connaît pas : **a**, le profil de chaque lignée et le cerveau des proies ; **b**, les mêmes
+créatures conduites par le jeu seul (`Profil.joue` et `Cerveau.actif` éteints). `?demo=a` ou `?demo=b` l'impose ; sinon elle
+est tirée une fois par appareil. `node outils/demo.js reponses.txt` compte les réponses par variante et applique la règle
+fixée d'avance. Comment mener l'essai, la règle et ce qu'on en fera : **[DEMO.md](DEMO.md)**. Le code : `scripts/demo.gd`
+(la variante, le temps, ce qui est compté, le texte), `scripts/interface_demo.gd` (les pages), `scripts/principal.gd`
+(`_demo_*`). L'essai la parcourt de bout en bout (« La démo de dix minutes », `--seulement demo`).
+
 ## Le compte
 
 Le même que pour Stone Valley : le bouton « Se connecter », sous « Entrer dans la nuit », ouvre une page du carnet (`scripts/interface_porte.gd`) pour se connecter, créer un compte ou demander un nouveau mot de passe. Un compte de Stone Valley y entre tel quel.
@@ -464,6 +479,7 @@ outils/godot.sh --path . -- --vitrine --heure nuit         # la vitrine : une sc
 outils/film.sh /tmp/film -- --vitrine --heure jour         # la filmer image par image (et sa planche-contact)
 outils/godot.sh --headless --path . -s outils/planche_betes.gd -- --lieu foret --sortie /tmp/planche   # le bestiaire d'un lieu, en une image, sans écran
 outils/godot.sh --path . -- --betes --lieu foret            # la vitrine du bestiaire : toutes les bêtes d'un lieu, dans le vrai jeu (--heure nuit, --image, --figees)
+outils/godot.sh --path . -- --demo [a|b]                    # la démo de dix minutes (DEMO.md) ; node outils/demo.js reponses.txt : le compte des réponses
 outils/godot.sh --path . -- --tireur                        # proposer aussi le monde test du tireur à l'écran-titre (ses créatures ne viennent pas d'Orvane : rien n'est gardé ni envoyé)
 outils/film.sh /tmp/refuges -- --vitrine --lieu tireur --heure jour --refuges   # filmer une bête par refuge du profil de conduite (terrier, arbre, couvert, figée, envol, harde)
 outils/film.sh /tmp/cerveau -- --vitrine --lieu tireur --heure jour --duree 16 --cerveau evolue   # filmer le Babarot et son cerveau (ou : profil, imite)
