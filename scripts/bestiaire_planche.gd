@@ -85,6 +85,30 @@ func svg(t: String) -> void:
 	_calques[_courant].append(t)
 
 
+# un masque : ce qu'on y peint en blanc reste, le noir s'efface, un gris laisse voir à moitié. Le moteur SVG de Godot ignore
+# les dégradés dans un masque : on y peint des aplats unis (des bandes de gris, pour fondre). Rend son nom, pour masquer().
+#   var id := p.masque("<path d=\"…\" fill=\"#ffffff\"/>")  ;  p.masquer(id) … p.demasquer()
+func masque(contenu: String) -> String:
+	_n += 1
+	svg("<mask id=\"m%d\">%s</mask>" % [_n, contenu])
+	return "m%d" % _n
+
+
+func masquer(id: String) -> void:
+	svg("<g mask=\"url(#%s)\">" % id)
+
+
+func demasquer() -> void:
+	svg("</g>")
+
+
+# un chemin qui découpe (un clipPath) : rend son nom, pour clip-path="url(#…)"
+func decoupe(d: String) -> String:
+	_n += 1
+	svg("<clipPath id=\"c%d\"><path d=\"%s\"/></clipPath>" % [_n, d])
+	return "c%d" % _n
+
+
 # là où la tête pivote (le bas du cou, à l'arrière) ; là où la queue s'attache
 func pivot(nom: String, v: Vector2) -> void:
 	_pivots[nom] = v

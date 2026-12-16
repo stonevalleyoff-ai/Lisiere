@@ -171,6 +171,7 @@ class Mesures:
 	# le motif de sa robe, en chemins (les mêmes sur le corps, la cuisse, l'épaule, le cou)
 	var d_sombre := ""
 	var d_clair := ""
+	var d_carapace := ""        # le tour de la carapace, quand elle en a une (le cou ne passe pas dessus)
 
 	# la pente du dos (un sauteur a la croupe haute, un lézard qui guette le poitrail levé)
 	func yy(x: float) -> float:
@@ -1500,7 +1501,8 @@ static func _carapace(p: Planche, m: Mesures, sil: PackedVector2Array, o: Dictio
 		tour.append(bas[i])
 		if i > 0:
 			tour.append((bas[i] + bas[i - 1]) * 0.5 + Vector2(0.0, th * 0.07))
-	p.volume(Planche.ferme(p.vivant(tour, e * 0.12), 0.8), T["dos"], func():
+	m.d_carapace = Planche.ferme(p.vivant(tour, e * 0.12), 0.8)
+	p.volume(m.d_carapace, T["dos"], func():
 		var joints := ""
 		var reflets := ""
 		for i in range(1, combien):
@@ -1622,6 +1624,8 @@ static func _cou_et_tete(p: Planche, m: Mesures, sil: PackedVector2Array) -> voi
 	var d_nuque := _suite(cou, 0, 2, 0.9)
 	var d_gorge := _suite(cou, 4, 6, 0.9)
 	p.svg("<path d=\"%s %s\" fill=\"none\" stroke=\"%s\" stroke-width=\"%s\" transform=\"translate(%s %s)\"/>" % [d_nuque, d_gorge, encre, Planche.n(e * 1.5), Planche.n(e * 0.3), Planche.n(e * 0.5)])
+	if m.tireur:
+		p.masquer(_masque_du_cou(p, m, sil, nh, nb))
 	p.volume(Planche.ferme(cou, 0.9), T["robe"], func():
 		p.aplat(Planche.ruban(PackedVector2Array([nh + m.nrm * m.wb * 0.1 - m.dir * m.wb * 0.2, cou[1] + m.nrm * m.wb * 0.06, nuque + m.nrm * m.hs * 0.1]), m.wb * 0.62, m.hs * 0.5), T["dos"], 0.42)
 		p.aplat(Planche.ruban(PackedVector2Array([nb - m.nrm * m.wb * 0.12, cou[5] - m.nrm * m.wb * 0.1, gorge - m.nrm * m.hs * 0.12]), m.wb * 0.42, m.hs * 0.42), T["ventre"], 0.62)
@@ -1630,6 +1634,8 @@ static func _cou_et_tete(p: Planche, m: Mesures, sil: PackedVector2Array) -> voi
 			# (le poil du collier)
 			p.hachures(m.base + m.nrm * m.wb * 0.2, m.base - m.nrm * m.wb * 0.35 + m.dir * m.wb * 0.2, 4, m.wb * 0.22, m.dir.angle() + 2.2, 0.5),
 		{"cerne": 0.0, "lourd": false})
+	if m.tireur:
+		p.demasquer()
 	p.cerne(d_nuque)
 	p.cerne(d_gorge)
 	if m.poilu and (m.carn or m.chasseur) and long_gorge > m.wb * 0.5:
@@ -1648,6 +1654,43 @@ static func _cou_et_tete(p: Planche, m: Mesures, sil: PackedVector2Array) -> voi
 		else:
 			p.soies(crin, m.wb * 0.3 * tc, maxf(m.wb * 0.08, 1.6), T["dos"].lerp(T["robe"], 0.2), -0.35)
 	_tete(p, m, P)
+
+
+# le masque du cou d'une créature du tireur. Le lobe qui recouvre le poitrail (sans cerne, pour que la tête tourne sans montrer
+# de coupe) ne se voyait pas tant que le cou était court ; chez un gros brouteur au cou large et dressé, il débordait du garrot
+# en un rabat sans cerne, ses ombres à lui tranchaient sur l'épaule, il couvrait le devant d'une carapace, et quand elle broutait
+# (la tête et le cou pivotent alors vers le bas) le rabat se dressait au-dessus du dos. Devant la base du cou, rien ne change ;
+# derrière, le lobe se fond dans le corps, de moins en moins couvrant en s'éloignant du pivot, sans sortir du corps ni passer
+# sur la carapace. Tête baissée, il en reste un renflement adouci au garrot.
+static func _masque_du_cou(p: Planche, m: Mesures, sil: PackedVector2Array, nh: Vector2, nb: Vector2) -> String:
+	var loin := (m.lt + m.th + m.hl) * 4.0
+	var le_long := (nh - nb).normalized()
+	var arriere := -m.dir
+	var bande := func(d0: float, d1: float) -> String:
+		var q := PackedVector2Array([nh + le_long * loin + arriere * d0, nb - le_long * loin + arriere * d0,
+			nb - le_long * loin + arriere * d1, nh + le_long * loin + arriere * d1])
+		return Planche.ferme(q, 0.0)
+	var recul := m.wb * 0.04
+	var id_corps := p.decoupe(Planche.ferme(sil, 1.0))
+	var c := "<g clip-path=\"url(#%s)\">" % id_corps
+	# (des disques emboîtés autour du pivot de la tête, du plus large et plus sombre au plus étroit et plus clair : la tête tourne
+	# autour de ce point, et un disque tourné reste lui-même ; des bandes parallèles à la base du cou laissaient, la tête baissée,
+	# monter au-dessus du dos ce qui du lobe s'étendait loin derrière le pivot. Emboîtés, et non côte à côte : leurs bords
+	# adoucis auraient laissé entre eux de fines rayures)
+	var combien := 8
+	var r0 := m.wb * 0.55
+	var r1 := m.wb * 0.9
+	for i in range(combien, 0, -1):
+		var g := 1.0 - float(i) / (combien + 1.0)
+		var r := lerpf(r0, r1, float(i) / combien)
+		c += "<path d=\"%s\" fill=\"%s\"/>" % [Planche.ferme(Planche.ellipse(m.base, r, r, 32, 0.0), 1.0), Planche.coul(Color(g, g, g))]
+	c += "<path d=\"%s\" fill=\"#ffffff\"/>" % Planche.ferme(Planche.ellipse(m.base, r0, r0, 32, 0.0), 1.0)
+	if m.d_carapace != "":
+		c += "<path d=\"%s\" fill=\"#000000\"/>" % m.d_carapace
+	c += "</g>"
+	# (devant la base du cou, tout reste : peint en dernier, par-dessus le bord des disques)
+	c += "<path d=\"%s\" fill=\"#ffffff\"/>" % bande.call(recul, -loin)
+	return p.masque(c)
 
 
 # la tête : derrière elle, l'oreille et la corne du côté lointain, la collerette, la crête ; puis le crâne et le museau d'une
